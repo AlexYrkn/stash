@@ -362,9 +362,11 @@ private struct CapitalAccounts: View {
     /// Счета с позициями и их экран портфеля.
     var positions: [String: Portfolio.Group] = [:]
 
+    /// Нулевые счета (ни денег, ни позиций) в таблицу не попадают; обновить их можно из ⌘K → Баланс.
     private var groups: [(cls: String, items: [AccountStatus])] {
-        Schema.accountClasses.compactMap { cls in
-            let items = accounts.filter { $0.accountClass == cls }
+        let shown = accounts.filter { Decimal(string: $0.balance) != 0 || Decimal(string: $0.value) != 0 }
+        return Schema.accountClasses.compactMap { cls in
+            let items = shown.filter { $0.accountClass == cls }
             return items.isEmpty ? nil : (cls, items)
         }
     }

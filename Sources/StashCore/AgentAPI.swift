@@ -114,6 +114,17 @@ public enum AgentAPI {
                                  ["account", "date"], required: ["account", "date"]) { db, a in
             try Balances.delete(db, account: a.string("account"), date: a.day("date"))
         },
+        "ops delete": write("Удалить операции (ids — номера через запятую, из query ops); перевод удаляется парой",
+                            ["ids"], required: ["ids"]) { db, a in
+            try Ops.delete(db, ids: a.ids("ids"))
+        },
+        "periods list": read("Записи за период: P&L, доходы и расходы без операций (from, to — даты YYYY-MM-DD)",
+                             ["from", "to", "category"]) { db, a in
+            try Periods.list(db, from: a.optionalDay("from"), to: a.optionalDay("to"), category: a.optional("category"))
+        },
+        "periods delete": write("Удалить запись за период по номеру (из periods list)", ["id"], required: ["id"]) { db, a in
+            try Periods.delete(db, id: try a.int("id"))
+        },
 
         "query ops": read("Операции за период (from, to — даты YYYY-MM-DD)", ["from", "to", "account", "category"], required: ["from", "to"]) { db, a in
             try Queries.ops(db, from: a.day("from"), to: a.day("to"), account: a.optional("account"), category: a.optional("category"))

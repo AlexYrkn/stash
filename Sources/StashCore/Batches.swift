@@ -87,17 +87,7 @@ public enum Batches {
             BalanceRow(id: r["id"], date: r["date"], account: r["account"],
                        amount: Money.format(r["amount_minor"], scale: r["scale"]), currency: r["currency"])
         }
-        let periods = try Row.fetchAll(db, sql: """
-            SELECT p.id, p.from_date, p.to_date, c.kind, c.name AS category, p.amount_minor, p.currency, cur.scale, p.note,
-                   (SELECT group_concat(t.name, char(31)) FROM period_entry_tag pt JOIN tag t ON t.id = pt.tag_id
-                     WHERE pt.period_entry_id = p.id) AS tags
-            FROM period_entry p JOIN category c ON c.id = p.category_id JOIN currency cur ON cur.code = p.currency
-            WHERE p.batch_id = ? ORDER BY p.to_date, p.id
-            """, arguments: arguments).map { r in
-            PeriodRow(id: r["id"], from: r["from_date"], to: r["to_date"], kind: r["kind"], category: r["category"],
-                      amount: Money.format(r["amount_minor"], scale: r["scale"]), currency: r["currency"], note: r["note"],
-                      tags: (r["tags"] as String?)?.split(separator: "\u{1F}").map(String.init).sorted() ?? [])
-        }
+        let periods = try Periods.rows(db, where: "p.batch_id = ?", arguments)
         let planned = try Row.fetchAll(db, sql: """
             SELECT p.*, cur.scale, c.name AS category_name, t.name AS tag_name
             FROM planned p JOIN currency cur ON cur.code = p.currency

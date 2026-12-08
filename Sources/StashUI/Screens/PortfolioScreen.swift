@@ -362,7 +362,11 @@ struct PayoutsSection: View {
     @State private var hoverKey: String?
 
     enum Range: Hashable { case received, month, year, threeYears }
-    enum Bucket: Hashable { case month, quarter, year }
+    /// `day` — только для «1 мес.», в пикере его нет.
+    enum Bucket: Hashable { case day, month, quarter, year }
+
+    /// Детализация столбцов: за месяц — по дням, иначе по выбору в пикере.
+    private var step: Bucket { range == .month ? .day : bucket }
 
     private struct Bar: Identifiable {
         let key: String, label: String, kind: String, exact: Bool, amount: Double
@@ -403,8 +407,10 @@ struct PayoutsSection: View {
                 PillPicker(items: [Range.received, .month, .year, .threeYears], selection: $range) {
                     switch $0 { case .received: "Получено"; case .month: "1 мес."; case .year: "12 мес."; case .threeYears: "3 года" }
                 }
-                PillPicker(items: [Bucket.month, .quarter, .year], selection: $bucket) {
-                    switch $0 { case .month: "Месяцы"; case .quarter: "Кварталы"; case .year: "Годы" }
+                if range != .month {
+                    PillPicker(items: [Bucket.month, .quarter, .year], selection: $bucket) {
+                        switch $0 { case .day: "Дни"; case .month: "Месяцы"; case .quarter: "Кварталы"; case .year: "Годы" }
+                    }
                 }
             }
             CardRow {
@@ -420,7 +426,7 @@ struct PayoutsSection: View {
         }
     }
 
-    private var bucketMonths: Int { switch bucket { case .month: 1; case .quarter: 3; case .year: 12 } }
+    private var bucketMonths: Int { switch step { case .day, .month: 1; case .quarter: 3; case .year: 12 } }
 
     private func tile(_ label: String, _ value: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -438,9 +444,14 @@ struct PayoutsSection: View {
         let t = data.today
         let start = range == .received ? t.monthStart(-11) : t.monthStart()
         var keys: [(String, String)] = []
-        for i in 0..<months {
-            let k = key(start.monthStart(i))
-            if keys.last?.0 != k.0 { keys.append(k) }
+        if step == .day {
+            var d = start
+            while d <= start.monthEnd { keys.append(key(d)); d = d.next }
+        } else {
+            for i in 0..<months {
+                let k = key(start.monthStart(i))
+                if keys.last?.0 != k.0 { keys.append(k) }
+            }
         }
         var bars: [Bar] = []
         for (k, label) in keys {
@@ -457,16 +468,35 @@ struct PayoutsSection: View {
         // нарисованная раньше столбцов, переставляет месяцы.
         let labels = Dictionary(keys, uniquingKeysWith: { a, _ in a })
         // 36 месяцев не влезают подписями: подписаны начала кварталов.
-        let axisKeys = keys.count > 12 && bucket == .month
-            ? keys.map(\.0).filter { ["01", "04", "07", "10"].contains($0.suffix(2)) } : keys.map(\.0)
+        // По дням — 1, 5, 10 … 30.
+        let axisKeys: [String] = switch step {
+        case .day: keys.map(\.0).filter { let d = Int($0.suffix(2))!; return d == 1 || d % 5 == 0 }
+        case .month where keys.count > 12: keys.map(\.0).filter { ["01", "04", "07", "10"].contains($0.suffix(2)) }
+        default: keys.map(\.0)
+        }
         // Один-два столбца на всю ширину смотрятся как заливка.
         let width: MarkDimension = keys.count < 6 ? .fixed(56) : .automatic
         let hovered = bars.filter { $0.key == hoverKey }
         return Chart {
             if let first = hovered.first {
+                RectangleMark(x: .value("Период", first.key)).foregroundStyle(Color.well)
+            }
+            ForEach(bars) { b in
+                BarMark(x: .value("Период", b.key), y: .value("Сумма", b.amount), width: width)
+                    .foregroundStyle(Color.chart[b.kind == "coupon" ? 1 : 2].opacity(b.exact ? 1 : 0.45))
+            }
+            if average > 0 && keys.count > 1 && step != .day {
+                RuleMark(y: .value("В среднем", average))
+                    .foregroundStyle(Color.inkSecondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .annotation(position: .top, alignment: .trailing) {
+                        Text("в среднем \(money(average))").font(.caption2).foregroundStyle(.secondary)
+                    }
+            }
+            // Подсказка — последней: аннотация марки, объявленной раньше столбцов, оказывается под ними.
+            if let first = hovered.first {
                 let sum = { (kind: String?) in hovered.filter { kind == nil || $0.kind == kind }.map(\.amount).reduce(0, +) }
                 let rough = hovered.contains { !$0.exact && $0.amount > 0 }
-                RectangleMark(x: .value("Период", first.key)).foregroundStyle(Color.well)
                 PointMark(x: .value("Период", first.key), y: .value("Сумма", sum(nil)))
                     .opacity(0)
                     .annotation(position: .top, spacing: 6, overflowResolution: tipOverflow) {
@@ -476,18 +506,6 @@ struct PayoutsSection: View {
                             if sum("coupon") > 0 { Text("купоны \(money(sum("coupon")))") }
                             if sum("dividend") > 0 { Text("дивиденды \(money(sum("dividend")))") }
                         }
-                    }
-            }
-            ForEach(bars) { b in
-                BarMark(x: .value("Период", b.key), y: .value("Сумма", b.amount), width: width)
-                    .foregroundStyle(Color.chart[b.kind == "coupon" ? 1 : 2].opacity(b.exact ? 1 : 0.45))
-            }
-            if average > 0 && keys.count > 1 {
-                RuleMark(y: .value("В среднем", average))
-                    .foregroundStyle(Color.inkSecondary)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .annotation(position: .top, alignment: .trailing) {
-                        Text("в среднем \(money(average))").font(.caption2).foregroundStyle(.secondary)
                     }
             }
         }
@@ -548,7 +566,12 @@ struct PayoutsSection: View {
 
     /// Ключ корзины и подпись оси.
     private func key(_ d: Day) -> (String, String) {
-        switch bucket {
+        switch step {
+        case .day:
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "ru_RU")
+            f.dateFormat = "d MMM"
+            return (d.text, f.string(from: d.date))
         case .month:
             let f = DateFormatter()
             f.locale = Locale(identifier: "ru_RU")

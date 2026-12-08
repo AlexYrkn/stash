@@ -205,8 +205,7 @@ struct FlowsContent: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(isExpenses ? "Расходы" : "Доходы").font(.title2.weight(.semibold))
-            Text(Fmt.period(data.from, data.to)).font(.callout).foregroundStyle(.secondary)
+            Text(Fmt.period(data.from, data.to)).font(StashTypography.text(13)).foregroundStyle(.secondary)
             if report.monthPrecision {
                 chip("точность: месяц")
             }

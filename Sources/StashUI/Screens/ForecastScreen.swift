@@ -157,38 +157,38 @@ struct ForecastContent: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Выплаты по активам").font(StashTypography.heading(15))
-                    Text("Дивиденды, купоны и возврат номинала · все счета вместе").font(.caption).foregroundStyle(.secondary)
+                    Text("Дивиденды, купоны и возврат номинала · все счета вместе").font(StashTypography.text(12.5)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 PillPicker(items: [4, 12], selection: $payoutMonths) { "\($0) мес." }
             }
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(Fmt.money("\(total)", data.currency)).font(StashTypography.heading(26)).tracking(-0.6)
-                Text("на руки после НДФЛ · объявленные и по графику, ≈ — по текущей ставке").font(.caption).foregroundStyle(.secondary)
+                Text("на руки после НДФЛ · объявленные и по графику, ≈ — по текущей ставке").font(StashTypography.text(12.5)).foregroundStyle(.secondary)
             }
             PillPicker(items: [nil, "coupon", "dividend", "principal"], selection: $payoutKind) {
                 switch $0 { case "coupon": "Купоны"; case "dividend": "Дивиденды"; case "principal": "Погашения"; default: "Все" }
             }
             VStack(spacing: 0) {
                 ForEach(months, id: \.key) { month, items in
-                    Text(format(month, "LLLL yyyy").capitalized).font(.callout.weight(.semibold))
+                    Text(format(month, "LLLL yyyy").capitalized).font(StashTypography.text(13.5, weight: 600))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Color.well, in: .rect(cornerRadius: 8))
                         .padding(.top, 6)
                     ForEach(Array(items.enumerated()), id: \.offset) { _, p in
                         HStack(spacing: 12) {
-                            Text(Fmt.day(p.payDate)).frame(width: 64, alignment: .leading)
+                            Text(Fmt.day(p.payDate)).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("\(p.kindTitle) · \(p.name)").fontWeight(.semibold).lineLimit(1)
+                                Text("\(p.kindTitle) · \(p.name)").font(StashTypography.text(13.5, weight: 600)).lineLimit(1)
                                 Text(p.accounts.joined(separator: ", ") + (p.kind == "principal" ? " · возврат капитала" : ""))
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(StashTypography.text(11.5)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(p.amountText(data.currency)).fontWeight(.bold).monospacedDigit()
+                            Text(p.amountText(data.currency)).font(StashTypography.heading(15)).monospacedDigit()
                             Chip(text: p.statusChip.text, color: p.statusChip.color).frame(width: 140, alignment: .trailing)
                         }
-                        .font(.callout).padding(.vertical, 7).padding(.horizontal, 4)
+                        .font(StashTypography.text(13.5)).padding(.vertical, 8).padding(.horizontal, 4)
                         .overlay(alignment: .bottom) { Rectangle().fill(Color.hair).frame(height: 1) }
                     }
                 }
@@ -201,14 +201,14 @@ struct ForecastContent: View {
             VStack(spacing: 0) {
                 ForEach(data.plans, id: \.id) { plan in
                     HStack(spacing: 10) {
-                        Text("\(plan.name) · \(format(plan.date ?? plan.fromMonth ?? "", "LLLL yyyy"))").foregroundStyle(.secondary).lineLimit(1)
+                        Text("\(plan.name) · \(format(plan.date ?? plan.fromMonth ?? "", "LLLL yyyy"))").lineLimit(1)
                         Spacer(minLength: 0)
                         Text(Fmt.money(plan.amount, plan.currency, cents: plan.amount.contains(".") && !plan.amount.hasSuffix(".00")))
-                            .fontWeight(.bold).monospacedDigit()
+                            .font(StashTypography.heading(16)).monospacedDigit()
                         Button { deleting = plan } label: { Image(systemName: "trash") }
                             .buttonStyle(.plain).foregroundStyle(Color.neg).padding(.leading, 4).help("Удалить план")
                     }
-                    .font(.callout).padding(.vertical, 7)
+                    .font(StashTypography.text(13)).padding(.vertical, 7)
                     .overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
                 }
             }
@@ -284,13 +284,13 @@ private struct MonthCard: View {
                 HStack {
                     Text(format(month.month, "LLLL yyyy").capitalized).font(StashTypography.heading(15))
                     Spacer()
-                    Text("\(Fmt.money(month.savings, currency)) сбережений").font(.caption).foregroundStyle(.secondary)
+                    Text("\(Fmt.money(month.savings, currency)) сбережений").font(StashTypography.text(12.5)).foregroundStyle(.secondary)
                 }
                 .padding(.bottom, 8)
                 header("Доходы", month.incomeTotal)
                 rows(month.income, income: true)
                 if !month.payouts.isEmpty {
-                    Text("Купоны и дивиденды · портфель").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("Купоны и дивиденды · портфель").font(StashTypography.text(12, weight: 600)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).padding(.bottom, 2)
                 }
                 ForEach(Array(month.payouts.enumerated()), id: \.offset) { _, p in
@@ -316,12 +316,12 @@ private struct MonthCard: View {
 
     private func header(_ title: String, _ total: String) -> some View {
         HStack {
-            Text(title).fontWeight(.semibold)
+            Text(title)
             Spacer()
-            Text(Fmt.money(total, currency)).fontWeight(.semibold)
+            Text(Fmt.money(total, currency))
         }
-        .font(.callout).padding(.top, 8).padding(.bottom, 4)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.hair).frame(height: 1) }
+        .font(StashTypography.text(12, weight: 700)).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 4)
+        .overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
     }
 
     /// Строки с линией «сегодня» перед первой будущей (только в идущем месяце).
@@ -329,9 +329,12 @@ private struct MonthCard: View {
         let firstFuture = month.isCurrent ? lines.firstIndex { $0.date > today.text } : nil
         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
             if index == firstFuture {
-                Text("сегодня · \(Fmt.day(today))").font(.caption.weight(.semibold)).foregroundStyle(Color.cobalt)
-                    .frame(maxWidth: .infinity).padding(.vertical, 3)
-                    .overlay(alignment: .top) { Rectangle().fill(Color.cobalt.opacity(0.5)).frame(height: 1) }
+                HStack(spacing: 10) {
+                    Rectangle().fill(Color.cobalt.opacity(0.4)).frame(width: 14, height: 1)
+                    Text("сегодня · \(Fmt.day(today))").font(StashTypography.text(12, weight: 600)).foregroundStyle(Color.cobalt)
+                    Rectangle().fill(Color.cobalt.opacity(0.4)).frame(height: 1)
+                }
+                .padding(.vertical, 6)
             }
             row(line, sub: income ? (line.category ?? "Доход") : "Регулярное",
                 chip: (Self.source[line.source] ?? line.source, line.source == "plan" ? .warn : .cobalt),
@@ -364,20 +367,20 @@ private struct MonthCard: View {
                      status: (String, Color?)?) -> some View {
         HStack(spacing: 10) {
             VStack(spacing: 0) {
-                Text(day).fontWeight(.bold)
-                Text(line.map { format($0.date, "LLL") } ?? month ?? "месяц").font(.caption2).foregroundStyle(.secondary)
+                Text(day).font(StashTypography.heading(15))
+                Text(line.map { format($0.date, "LLL") } ?? month ?? "месяц").font(StashTypography.text(11, weight: 500)).foregroundStyle(.secondary)
             }
             .frame(width: 44)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).fontWeight(.medium).lineLimit(1)
-                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(name).font(StashTypography.text(13.5, weight: 600)).lineLimit(1)
+                Text(sub).font(StashTypography.text(11.5)).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Group { if let chip { Chip(text: chip.0, color: chip.1) } }.frame(width: 110, alignment: .leading)
             VStack(alignment: .trailing, spacing: 1) {
-                Text(amount).fontWeight(.bold).monospacedDigit()
+                Text(amount).font(StashTypography.heading(15)).monospacedDigit()
                 if let line, line.originalCurrency != currency {
-                    Text(Fmt.money(line.originalAmount, line.originalCurrency)).font(.caption).foregroundStyle(.secondary)
+                    Text(Fmt.money(line.originalAmount, line.originalCurrency)).font(StashTypography.text(11.5, weight: 500)).foregroundStyle(.secondary)
                 }
             }
             .frame(width: 130, alignment: .trailing)
@@ -386,7 +389,7 @@ private struct MonthCard: View {
             }
             .frame(width: 120, alignment: .trailing)
         }
-        .font(.callout).padding(.vertical, 6)
+        .font(StashTypography.text(13.5)).padding(.vertical, 8)
         .overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
     }
 
@@ -398,9 +401,9 @@ private struct MonthCard: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
                 Text("Обычные траты по категориям · по истории 6 мес.")
                 Spacer()
-                Text("≈ " + Fmt.money(month.baselineTotal, currency)).fontWeight(.bold)
+                Text("≈ " + Fmt.money(month.baselineTotal, currency))
             }
-            .font(.callout).padding(.vertical, 8).contentShape(Rectangle())
+            .font(StashTypography.text(13.5, weight: 600)).padding(.top, 10).padding(.bottom, 6).contentShape(Rectangle())
             .overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
         }
         .buttonStyle(.plain)
@@ -414,12 +417,12 @@ private struct MonthCard: View {
                     Text(b.category).lineLimit(1).frame(width: 190, alignment: .leading)
                     RangeBar(low: Fmt.plot(b.min) / top, high: Fmt.plot(b.max) / top, median: Fmt.plot(b.median) / top)
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("≈ " + Fmt.compact(b.median, currency)).fontWeight(.semibold)
-                        Text("\(Fmt.compact(b.min, currency)) – \(Fmt.compact(b.max, currency))").font(.caption2).foregroundStyle(.secondary)
+                        Text("≈ " + Fmt.compact(b.median, currency)).font(StashTypography.text(13, weight: 700))
+                        Text("\(Fmt.compact(b.min, currency)) – \(Fmt.compact(b.max, currency))").font(StashTypography.text(11.5, weight: 500)).foregroundStyle(.secondary)
                     }
                     .lineLimit(1).frame(width: 140, alignment: .trailing)
                 }
-                .font(.callout)
+                .font(StashTypography.text(13))
             }
         }
         .padding(.top, 4).padding(.bottom, 4)

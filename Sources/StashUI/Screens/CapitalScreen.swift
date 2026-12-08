@@ -48,7 +48,6 @@ struct CapitalContent: View {
             EmptyVault()
         } else {
             VStack(alignment: .leading, spacing: 16) {
-                SectionTitle(text: "Капитал", detail: Fmt.period(data.from, data.to))
                 CapitalKpis(data: data)
                 if !data.portfolio.isEmpty { CapitalPortfolio(summaries: data.portfolio) }
                 CapitalBridge(data: data)
@@ -117,13 +116,13 @@ private struct CapitalBridge: View {
                         GridRow {
                             Text(name).gridColumnAlignment(.leading)
                             BridgeTrack(share: abs(v) / scale, positive: v >= 0)
-                            Text(Fmt.money(text, cur, sign: true)).fontWeight(.bold).foregroundStyle(color)
+                            Text(Fmt.money(text, cur, sign: true)).font(StashTypography.text(13, weight: 700)).foregroundStyle(color)
                                 .gridColumnAlignment(.trailing)
                         }
                         .padding(.vertical, 7)
                     }
                 }
-                .font(.callout)
+                .font(StashTypography.text(13))
                 BridgeEnd(label: endLabel, value: Fmt.money(t.capitalEnd, cur))
             }
             Text("Δ капитала = сбережения + курс + необъяснённое. «Необъяснённое» — то, что не покрывают записи: переоценка бумаг и крипты или забытая трата. Если цифра большая, стоит поискать.")
@@ -141,9 +140,9 @@ private struct BridgeEnd: View {
 
     var body: some View {
         HStack {
-            Text(label).font(.callout).foregroundStyle(.secondary)
+            Text(label).font(StashTypography.text(13)).foregroundStyle(.secondary)
             Spacer()
-            Text(value).font(.system(size: 15, weight: .bold))
+            Text(value).font(StashTypography.heading(15))
         }
         .padding(.vertical, 8)
         .overlay(alignment: .top) {

@@ -107,6 +107,14 @@ public enum AgentAPI {
             return ["undone": try a.int("id")]
         },
 
+        "balances list": read("Сверки остатков, новые сверху (from, to — даты YYYY-MM-DD)", ["account", "from", "to"]) { db, a in
+            try Balances.list(db, account: a.optional("account"), from: a.optionalDay("from"), to: a.optionalDay("to"))
+        },
+        "balances delete": write("Удалить сверку счёта на дату: баланс снова считается от предыдущей сверки",
+                                 ["account", "date"], required: ["account", "date"]) { db, a in
+            try Balances.delete(db, account: a.string("account"), date: a.day("date"))
+        },
+
         "query ops": read("Операции за период (from, to — даты YYYY-MM-DD)", ["from", "to", "account", "category"], required: ["from", "to"]) { db, a in
             try Queries.ops(db, from: a.day("from"), to: a.day("to"), account: a.optional("account"), category: a.optional("category"))
         },

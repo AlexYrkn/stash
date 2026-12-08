@@ -41,6 +41,7 @@ let usage = """
       tags mark --tag T [--add 1,2] [--remove 3]       id операций — из query ops
       import ops|balances|periods|planned|migration --file F.json --source NAME [--dry-run]
       batch list | batch 12 | batch undo 12
+      balances list [--account A] [--from D --to D]     balances delete --account A --date D
       query ops --from D --to D [--account A] [--category C]
       report --from D --to D [--currency RUB|USD] [--events-separate]
       decomposition --from D --to D [--currency RUB|USD]

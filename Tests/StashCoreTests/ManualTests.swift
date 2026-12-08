@@ -96,6 +96,28 @@ import Testing
         #expect(try balance(v, "Карта") == 70000)
     }
 
+    @Test func balanceCreatesNewAccountWithSnapshotAndUndoRemovesIt() throws {
+        let t = try TempStore(); let v = try vault(t)
+        let before = try rows(v)
+        let entry = ManualEntry.balance(date: D("2026-12-04"), account: "Вклад", amount: "1000",
+                                        newAccount: .init(accountClass: "deposit", currency: "USD"))
+        let preview = try v.db.read { try Manual.preview($0, entry, today: today) }
+        #expect(preview.accounts == [.init(account: "Вклад", currency: "USD", before: "0.00", after: "1000.00")])
+        #expect(preview.notes == ["Новый счёт «Вклад»"])
+        #expect(preview.capitalAfter == "80000.00")
+
+        let receipt = try add(v, entry)
+        #expect(receipt.accounts.count == 1)
+        try v.db.read { db in
+            let acc = try Row.fetchOne(db, sql: "SELECT class, currency FROM account WHERE name = 'Вклад'")!
+            #expect(acc["class"] as String == "deposit" && acc["currency"] as String == "USD")
+        }
+        #expect(try balance(v, "Вклад") == 100000)
+
+        try v.db.write { try Manual.undo($0, receipt) }
+        #expect(try rows(v) == before)
+    }
+
     @Test func debtIssuedCreatesReceivableAccountAndTransfer() throws {
         let t = try TempStore(); let v = try vault(t)
         let receipt = try add(v, .debt(date: D("2026-12-04"), from: "Доллары", person: "Дима", amount: "50", returned: false, note: "до зарплаты"))
@@ -285,6 +307,10 @@ import Testing
         try expectBad(v, .income(date: day, account: "Карта", amount: "5", category: "Еда", merchant: nil, note: nil), .badInput)
         try expectBad(v, .balance(date: day, account: "Нет", amount: "5"), .notFound)
         try expectBad(v, .balance(date: day, account: "Наличные", amount: "5"), .badInput)
+        try expectBad(v, .balance(date: day, account: "Карта", amount: "5", newAccount: .init(accountClass: "bank", currency: "RUB")), .conflict)
+        try expectBad(v, .balance(date: day, account: " ", amount: "5", newAccount: .init(accountClass: "bank", currency: "RUB")), .badInput)
+        try expectBad(v, .balance(date: day, account: "Новый", amount: "5", newAccount: .init(accountClass: "nope", currency: "RUB")), .badInput)
+        try expectBad(v, .balance(date: day, account: "Новый", amount: "5", newAccount: .init(accountClass: "bank", currency: "XYZ")), .notFound)
         try expectBad(v, .transfer(date: day, from: "Карта", to: "Карта", amount: "5", amountTo: nil, note: nil), .badInput)
         try expectBad(v, .transfer(date: day, from: "Карта", to: "Доллары", amount: "5", amountTo: nil, note: nil), .badInput)
         try expectBad(v, .transfer(date: day, from: "Карта", to: "Наличные", amount: "5", amountTo: nil, note: nil), .badInput)

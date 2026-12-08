@@ -64,6 +64,7 @@ struct SettingsView: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 CLISection()
+                UpdatesSection()
                 SettingsCard("Демо") {
                     Button("Пересоздать демо…") { confirmDemo = true }
                 }
@@ -145,12 +146,37 @@ private struct SettingsToggle: View {
     }
 
     var body: some View {
-        LabeledContent(title) {
+        HStack {
+            Text(title)
+            Spacer()
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
         }
-        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Обновления: версия, проверка релизов на GitHub, ссылка на DMG.
+private struct UpdatesSection: View {
+    var body: some View {
+        @Bindable var updates = UpdateChecker.shared
+        SettingsCard("Обновления") {
+            LabeledContent("Версия") { Text(updates.current ?? "—") }
+            if let release = updates.available {
+                HStack {
+                    Text("Доступна версия \(release.version)").fontWeight(.semibold)
+                    Button("Скачать…") { updates.openRelease() }
+                }
+            }
+            SettingsToggle("Проверять раз в день", isOn: $updates.enabled)
+            HStack(spacing: 8) {
+                Button("Проверить сейчас") { Task { await updates.check() } }.disabled(updates.busy)
+                if updates.busy { ProgressView().controlSize(.small).accessibilityLabel("Проверка обновлений") }
+            }
+            if let status = updates.status { Text(status).font(.callout).foregroundStyle(.secondary) }
+            Text("Обновление — DMG со страницы релиза: перетащите stash в «Программы» с заменой. Сейфы и настройки останутся.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 }
 

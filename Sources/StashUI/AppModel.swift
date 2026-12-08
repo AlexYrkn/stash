@@ -62,6 +62,7 @@ final class AppModel {
     func start() async {
         guard locker == nil else { return }
         locker = Locker(model: self)
+        UpdateChecker.shared.start()
         refreshVaults()
         let agentVault = agentVault
         do {

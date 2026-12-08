@@ -79,14 +79,7 @@ public enum Dictionaries {
 
     @discardableResult
     public static func addAccount(_ db: Database, name: String, class accountClass: String, currency: String) throws -> AccountInfo {
-        try requireName(name, "счёта")
-        guard Schema.accountClasses.contains(accountClass) else {
-            throw APIError(.badInput, "Класс счёта: \(Schema.accountClasses.joined(separator: ", ")); получено «\(accountClass)»")
-        }
-        _ = try Currencies.scale(db, currency)
-        guard !(try exists(db, "SELECT 1 FROM account WHERE name = ?", [name])) else {
-            throw APIError(.conflict, "Счёт «\(name)» уже есть")
-        }
+        try checkNewAccount(db, name: name, class: accountClass, currency: currency)
         let sort = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(sort), 0) + 1 FROM account") ?? 0
         try db.execute(
             sql: "INSERT INTO account (name, class, currency, sort) VALUES (?, ?, ?, ?)",
@@ -189,6 +182,18 @@ public enum Dictionaries {
     // MARK: Общее
 
     private static let ruleScale = 2
+
+    /// Проверки `addAccount` без записи: ими же превью ⌘K проверяет новый счёт.
+    static func checkNewAccount(_ db: Database, name: String, class accountClass: String, currency: String) throws {
+        try requireName(name, "счёта")
+        guard Schema.accountClasses.contains(accountClass) else {
+            throw APIError(.badInput, "Класс счёта: \(Schema.accountClasses.joined(separator: ", ")); получено «\(accountClass)»")
+        }
+        _ = try Currencies.scale(db, currency)
+        guard !(try exists(db, "SELECT 1 FROM account WHERE name = ?", [name])) else {
+            throw APIError(.conflict, "Счёт «\(name)» уже есть")
+        }
+    }
 
     private static func requireName(_ text: String, _ what: String) throws {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw APIError(.badInput, "Пустое имя \(what)") }

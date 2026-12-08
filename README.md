@@ -115,6 +115,7 @@ Requires Xcode with Swift 6.2 or newer.
 ```sh
 swift build && swift test         # package and tests
 scripts/bundle.sh                 # → build/stash.app (ad-hoc signed)
+scripts/dev.sh                    # → build/stash-dev.app: own data folder stash-dev and command stash-dev
 scripts/dmg.sh                    # → build/stash-<version>.dmg
 swift run stash-snapshots build/snapshots   # PNG of every screen on demo data
 ```

@@ -8,11 +8,14 @@ struct EntryDictionaries: Sendable {
     var accounts: [AccountInfo]
     var categories: [CategoryInfo]
     var tags: [TagInfo]
+    /// Все валюты сейфа — для нового счёта (в пустом сейфе счетов, а с ними и валют, ещё нет).
+    var allCurrencies: [String]
 
     static func load(_ db: Database) throws -> EntryDictionaries {
         EntryDictionaries(
             accounts: try Dictionaries.accounts(db).filter { !$0.archived },
-            categories: try Dictionaries.categories(db), tags: try Dictionaries.tags(db))
+            categories: try Dictionaries.categories(db), tags: try Dictionaries.tags(db),
+            allCurrencies: try Currencies.codes(db))
     }
 
     /// Свои счета: всё, кроме «мне должны» (долги — отдельный выбор).
@@ -58,6 +61,14 @@ final class EntryForm {
     var newPerson = ""
     var returned = false
 
+    /// Баланс: новый счёт вместо выбранного (`account` тогда не используется).
+    var creatingAccount: Bool
+    var newAccountName = ""
+    var newAccountClass = "bank"
+    var newAccountCurrency = "RUB"
+    /// Классы нового счёта: «мне должны» заводит Долг.
+    static let newAccountClasses = Schema.accountClasses.filter { $0 != "receivable" }
+
     var planName = ""
     var planKind = PlanKind.expense { didSet { if planKind != oldValue { resetCategory() } } }
     var schedule = Schedule.once
@@ -75,12 +86,24 @@ final class EntryForm {
         toAccount = own.first { $0.name != from }?.name ?? from
         person = dictionaries.people.first { $0.name == request.account }?.name ?? dictionaries.people.first?.name
         planCurrency = dictionaries.currencies.first ?? "RUB"
+        creatingAccount = own.isEmpty
         resetCategory()
     }
 
     // MARK: Производные
 
-    var accountCurrency: String { dictionaries.currency(of: account) }
+    var accountCurrency: String {
+        kind == .balance && creatingAccount ? newAccountCurrency : dictionaries.currency(of: account)
+    }
+
+    /// Выбор счёта у баланса: `nil` — «Новый счёт…».
+    var balanceAccount: String? {
+        get { creatingAccount ? nil : account }
+        set {
+            creatingAccount = newValue == nil
+            if let newValue { account = newValue }
+        }
+    }
     var toCurrency: String { dictionaries.currency(of: toAccount) }
     /// Второе поле суммы у перевода нужно, только если валюты счетов разные.
     var needsSecondAmount: Bool { kind == .transfer && accountCurrency != toCurrency }
@@ -125,7 +148,10 @@ final class EntryForm {
             return .income(date: day, account: account, amount: amount, category: category, merchant: Self.text(merchant),
                            note: Self.text(note))
         case .balance:
-            return .balance(date: day, account: account, amount: amount)
+            guard creatingAccount else { return .balance(date: day, account: account, amount: amount) }
+            guard let name = Self.text(newAccountName) else { return nil }
+            return .balance(date: day, account: name, amount: amount,
+                            newAccount: NewAccount(accountClass: newAccountClass, currency: newAccountCurrency))
         case .debt:
             guard let name = person ?? Self.text(newPerson) else { return nil }
             return .debt(date: day, from: account, person: name, amount: amount, returned: returned, note: Self.text(note))

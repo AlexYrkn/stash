@@ -113,6 +113,10 @@ public enum Snapshots {
         shots.append(("entry-debt", try entry(EntryRequest(kind: .debt, account: "Олег")) {
             $0.amount = "5000"; $0.returned = true; $0.account = "Основная карта"
         }, .light))
+        shots.append(("entry-new-account", try entry(EntryRequest(kind: .balance)) {
+            $0.balanceAccount = nil; $0.newAccountName = "Вклад"; $0.newAccountClass = "deposit"; $0.newAccountCurrency = "USD"
+            $0.amount = "1500"
+        }, .light))
         shots.append(("entry-error", try entry(EntryRequest(kind: .expense, account: "Наличные $")) {
             $0.amount = "12.345"
         }, .light))

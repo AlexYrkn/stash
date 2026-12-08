@@ -83,11 +83,18 @@ public struct VaultInfo: Sendable, Equatable, Identifiable {
     public let sizeBytes: Int64
 }
 
-/// Папка с сейфами (по умолчанию `~/Library/Application Support/stash`). Сейф — пакет `<имя>.stash/` (Р6).
+/// Имя сборки: папка данных в Application Support и команда в `~/.local/bin`. Задаёт `scripts/bundle.sh`
+/// ключом `StashDataFolder` в Info.plist: `stash` у рабочей сборки, `stash-dev` у сборки для разработки —
+/// так сборка из репо не видит настоящие сейфы. Без Info.plist (`swift run`, тесты) — `stash`.
+public enum BuildFlavor {
+    public static var name: String { Bundle.main.object(forInfoDictionaryKey: "StashDataFolder") as? String ?? "stash" }
+}
+
+/// Папка с сейфами (по умолчанию `~/Library/Application Support/<BuildFlavor.name>`). Сейф — пакет `<имя>.stash/` (Р6).
 public struct VaultStore: Sendable {
     public static let fileExtension = "stash"
     public static var defaultRoot: URL {
-        URL.applicationSupportDirectory.appending(path: "stash", directoryHint: .isDirectory)
+        URL.applicationSupportDirectory.appending(path: BuildFlavor.name, directoryHint: .isDirectory)
     }
 
     public let root: URL

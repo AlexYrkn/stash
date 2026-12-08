@@ -90,8 +90,15 @@ while !rest.isEmpty {
     }
 }
 
+/// Папка данных сборки, в которую вложен CLI (`<app>/Contents/Helpers/stash` → `Contents/Info.plist`, ключ `StashDataFolder`):
+/// `stash-dev` у сборки для разработки. CLI вне бандла (`swift run`) — `stash`. Как `BuildFlavor` в ядре.
+let dataFolder: String = {
+    let exe = Bundle.main.executableURL!.resolvingSymlinksInPath()
+    let plist = exe.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Info.plist")
+    return (NSDictionary(contentsOf: plist)?["StashDataFolder"] as? String) ?? "stash"
+}()
 let root = ProcessInfo.processInfo.environment["STASH_ROOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
-    ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/stash", directoryHint: .isDirectory)
+    ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/\(dataFolder)", directoryHint: .isDirectory)
 let path = socketPath ?? root.appending(path: "agent.sock").path
 
 if words == ["mcp"] { runMCP(socketPath: path) }

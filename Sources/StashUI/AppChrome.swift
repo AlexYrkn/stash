@@ -64,6 +64,24 @@ struct AppChrome<Period: View, Content: View>: View {
             navButton(.settings, compact: compact)
 
             Spacer(minLength: 12)
+            if let release = UpdateChecker.shared.available {
+                Button { UpdateChecker.shared.openRelease() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.down.circle")
+                        if !compact { Text("Доступна версия \(release.version)") }
+                    }
+                    .font(StashTypography.text(12, weight: 600))
+                    .foregroundStyle(Color.cobalt)
+                    .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+                    .padding(10)
+                    .background(Color.cobalt.opacity(0.1), in: .rect(cornerRadius: 12))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Открыть страницу релиза с DMG")
+                .accessibilityLabel("Доступна версия \(release.version), скачать")
+                .padding(.bottom, 6)
+            }
             HStack(spacing: 8) {
                 Image(systemName: "lock")
                 if !compact { Text("Зашифровано · AES-256") }

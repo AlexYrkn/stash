@@ -1,6 +1,7 @@
 import Foundation
 
 /// Команда `stash` в PATH: симлинк `~/.local/bin/stash` → CLI внутри бандла (`Contents/Helpers/stash`).
+/// Сборка для разработки ставит `stash-dev` (`BuildFlavor`), рабочую ссылку не трогает.
 /// Чужой файл на месте ссылки не трогаем; чужой или устаревший симлинк заменяем — это только указатель.
 public enum CLIInstall {
     public enum Status: Equatable, Sendable {
@@ -20,7 +21,7 @@ public enum CLIInstall {
     }
 
     public static var defaultLink: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/stash")
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/\(BuildFlavor.name)")
     }
 
     public static var bundledCLI: URL {

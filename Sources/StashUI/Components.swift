@@ -177,9 +177,13 @@ struct ScreenEmpty<Actions: View>: View {
 
 /// Пустое состояние экрана: в сейфе ещё нет данных.
 struct EmptyVault: View {
+    @Environment(\.openEntry) private var openEntry
+
     var body: some View {
         ScreenEmpty(title: "Данных пока нет", symbol: "tray",
-                    message: "Запишите трату или баланс (⌘K) или попросите агента импортировать выписку: stash import …") {}
+                    message: "Добавьте счёт с текущим балансом или попросите агента импортировать выписку: stash import …") {
+            Button("Добавить счёт") { openEntry(EntryRequest(kind: .balance)) }.buttonStyle(.action)
+        }
     }
 }
 

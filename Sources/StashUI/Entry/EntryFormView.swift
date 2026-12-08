@@ -29,7 +29,7 @@ struct EntryFormView: View {
         .onChange(of: form.kind) { focus = firstField }
     }
 
-    private var firstField: Field { form.kind == .planned ? .name : .amount }
+    private var firstField: Field { form.kind == .planned || form.kind == .balance && form.creatingAccount ? .name : .amount }
 
     // MARK: Тип
 
@@ -65,7 +65,25 @@ struct EntryFormView: View {
                 textRow("Откуда", $form.merchant, "необязательно")
                 textRow("Заметка", $form.note, "необязательно")
             case .balance:
-                accountPicker("Счёт", $form.account)
+                row("Счёт") {
+                    Picker("Счёт", selection: $form.balanceAccount) {
+                        ForEach(dictionaries.own, id: \.name) { Text($0.name).tag(String?.some($0.name)) }
+                        Text("Новый счёт…").tag(String?.none)
+                    }
+                }
+                if form.creatingAccount {
+                    textRow("Название", $form.newAccountName, "как подписать счёт", field: .name)
+                    row("Класс") {
+                        Picker("Класс", selection: $form.newAccountClass) {
+                            ForEach(EntryForm.newAccountClasses, id: \.self) { Text(Fmt.accountClass[$0] ?? $0).tag($0) }
+                        }
+                    }
+                    row("Валюта") {
+                        Picker("Валюта", selection: $form.newAccountCurrency) {
+                            ForEach(dictionaries.allCurrencies, id: \.self) { Text($0).tag($0) }
+                        }
+                    }
+                }
                 amountRow("Сейчас на счёте", $form.amount, form.accountCurrency, field: .amount)
                 dateRow
             case .debt:

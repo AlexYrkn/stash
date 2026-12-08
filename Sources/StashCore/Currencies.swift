@@ -9,4 +9,9 @@ public enum Currencies {
         }
         return scale
     }
+
+    /// Все валюты сейфа: RUB, USD, остальной фиат, потом крипта.
+    public static func codes(_ db: Database) throws -> [String] {
+        try String.fetchAll(db, sql: "SELECT code FROM currency ORDER BY kind = 'crypto', code != 'RUB', code != 'USD', code")
+    }
 }

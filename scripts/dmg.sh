@@ -2,7 +2,7 @@
 # Собирает build/stash-<версия>.dmg: stash.app (ad-hoc подпись, без нотаризации) и ярлык на /Applications.
 set -eu
 cd "$(dirname "$0")/.."
-scripts/bundle.sh
+FLAVOR=release scripts/bundle.sh
 APP="build/stash.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 DMG="build/stash-$VERSION.dmg"

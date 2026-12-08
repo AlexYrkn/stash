@@ -7,7 +7,8 @@ public enum ManualEntry: Codable, Sendable, Equatable {
     case expense(date: Day, account: String, amount: String, category: String, merchant: String?, note: String?, tag: String?)
     case income(date: Day, account: String, amount: String, category: String, merchant: String?, note: String?)
     /// Сверка: баланс счёта на дату (любой знак). Сверка на ту же дату и счёт заменяется.
-    case balance(date: Day, account: String, amount: String)
+    /// С `newAccount` счёт `account` создаётся этой же записью, сверка — его начальный баланс.
+    case balance(date: Day, account: String, amount: String, newAccount: NewAccount? = nil)
     /// Е7: перевод между своим счётом `from` и счётом класса `receivable` с именем `person` (создаётся в валюте `from`).
     /// `returned` — вернули долг: направление обратное.
     case debt(date: Day, from: String, person: String, amount: String, returned: Bool, note: String?)
@@ -16,6 +17,17 @@ public enum ManualEntry: Codable, Sendable, Equatable {
     case planned(
         name: String, kind: String, category: String?, amount: String, currency: String,
         schedule: String, date: Day?, dayOfMonth: Int?, tag: String?)
+}
+
+/// Класс и валюта счёта, который создаёт запись «Баланс».
+public struct NewAccount: Codable, Sendable, Equatable {
+    public let accountClass: String
+    public let currency: String
+
+    public init(accountClass: String, currency: String) {
+        self.accountClass = accountClass
+        self.currency = currency
+    }
 }
 
 /// «Что изменится»: баланс затронутых счетов (в валюте счёта) и капитал в рублях, до и после.
@@ -45,7 +57,7 @@ public struct ManualReceipt: Codable, Sendable, Equatable {
     public var operations: [Int64] = []
     public var snapshots: [Int64] = []
     public var replacedSnapshot: ReplacedSnapshot?
-    /// Созданные счета (долг новому человеку).
+    /// Созданные счета (долг новому человеку, баланс нового счёта).
     public var accounts: [Int64] = []
     public var planned: [Int64] = []
 }
@@ -98,7 +110,9 @@ public enum Manual {
         for t in touched where t.id == nil { capitalAfter += try rubles(db, t.after, t.currency, on: day) }
 
         var notes: [String] = []
-        if let a = plan.newAccount { notes.append("Новый счёт «\(a.name)» (мне должны)") }
+        if let a = plan.newAccount {
+            notes.append(a.accountClass == "receivable" ? "Новый счёт «\(a.name)» (мне должны)" : "Новый счёт «\(a.name)»")
+        }
         if let s = plan.snapshot, let id = try Lookup(db).find(s.account)?.id,
            let old = try Int64.fetchOne(db, sql: "SELECT amount_minor FROM balance_snapshot WHERE account_id = ? AND date = ?",
                                         arguments: [id, s.date.text]) {
@@ -123,7 +137,7 @@ public enum Manual {
         var receipt = ManualReceipt()
 
         if let new = plan.newAccount {
-            try Dictionaries.addAccount(db, name: new.name, class: "receivable", currency: new.currency)
+            try Dictionaries.addAccount(db, name: new.name, class: new.accountClass, currency: new.currency)
             receipt.accounts.append(db.lastInsertedRowID)
         }
         let lookup = Lookup(db)
@@ -228,7 +242,7 @@ private struct PlannedPlan {
 /// Проверенная запись: что создать. Счета — по имени (новый счёт ещё без id).
 private struct Plan {
     var date: Day?
-    var newAccount: (name: String, currency: String)?
+    var newAccount: (name: String, accountClass: String, currency: String)?
     var legs: [Leg] = []
     var snapshot: (account: String, date: Day, minor: Int64)?
     var planned: PlannedPlan?
@@ -252,10 +266,17 @@ private struct Plan {
             plan.legs = [Leg(account: account, date: date, minor: minor, kind: "income",
                              categoryId: try l.category(category, kind: "income"), merchant: merchant, note: note)]
 
-        case let .balance(date, account, amount):
-            let a = try l.account(account)
+        case let .balance(date, account, amount, newAccount):
+            let currency: String
+            if let newAccount {
+                try Dictionaries.checkNewAccount(db, name: account, class: newAccount.accountClass, currency: newAccount.currency)
+                plan.newAccount = (account, newAccount.accountClass, newAccount.currency)
+                currency = newAccount.currency
+            } else {
+                currency = try l.account(account).currency
+            }
             plan.date = date
-            plan.snapshot = (account, date, try Money.parse(amount, scale: Currencies.scale(db, a.currency)))
+            plan.snapshot = (account, date, try Money.parse(amount, scale: Currencies.scale(db, currency)))
 
         case let .debt(date, from, person, amount, returned, note):
             let own = try l.account(from)
@@ -271,7 +292,7 @@ private struct Plan {
                     throw APIError(.badInput, "Валюта долга \(own.currency) не совпадает с валютой счёта «\(person)» (\(debtor.currency))")
                 }
             } else {
-                plan.newAccount = (person, own.currency)
+                plan.newAccount = (person, "receivable", own.currency)
             }
             let (out, into) = returned ? (person, from) : (from, person)
             plan.date = date

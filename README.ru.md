@@ -112,6 +112,7 @@ claude mcp add stash -- ~/.local/bin/stash mcp     # Claude Code
 ```sh
 swift build && swift test         # пакет и тесты
 scripts/bundle.sh                 # → build/stash.app (ad-hoc подпись)
+scripts/dev.sh                    # → build/stash-dev.app: своя папка данных stash-dev и команда stash-dev
 scripts/dmg.sh                    # → build/stash-<версия>.dmg
 swift run stash-snapshots build/snapshots   # PNG всех экранов на демо-данных
 ```

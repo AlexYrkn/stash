@@ -1,0 +1,13 @@
+# Your data never goes to git
+*.xlsx
+*.stash
+*.sqlite
+*.db
+*.env
+
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+build/

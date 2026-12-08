@@ -238,11 +238,25 @@ extension Book {
         let (b, broker, share) = try book(t)
         // 15.11 докупил 5 по 110 с комиссией 1 ₽: деньги 1000 + 500 − 550 − 1 = 949
         try b.price(share, "2026-11-15", 110)
-        try b.holdings(broker, "2026-11-15", [(share, 15, Decimal(string: "103.33")!)])
+        try b.holdings(broker, "2026-11-15", [(share, 15, Decimal(string: "103.333333333")!)])
         try b.snapshot(broker, "2026-11-15", 94_900)
         try b.ledger { l throws in
             // 10 × (110 − 100) + 15 × (120 − 110) + 43.50 = 293.50; результат счёта 292.50
             #expect(try lines(l, "2026-11-01", "2026-11-30") == ["Акции": "293.50", "Комиссии и прочее": "-1.00"])
+            #expect(try l.decomposition(from: D("2026-11-01"), to: D("2026-11-30"), in: "RUB").months[0].unexplained == "0.00")
+        }
+    }
+
+    @Test func purchaseAfterFirstSnapshotCountsFromItsOwnPrice() throws {
+        let t = try TempStore()
+        let (b, broker, share) = try book(t)
+        // 15.11 докупил 5 по 104 при рынке 110, комиссия 1 ₽: деньги 1000 + 500 − 520 − 1 = 979
+        try b.price(share, "2026-11-15", 110)
+        try b.holdings(broker, "2026-11-15", [(share, 15, Decimal(string: "101.333333333")!)])
+        try b.snapshot(broker, "2026-11-15", 97_900)
+        try b.ledger { l throws in
+            // 293.50 как при покупке по рынку + лот 5 × (110 − 104) = 30
+            #expect(try lines(l, "2026-11-01", "2026-11-30") == ["Акции": "323.50", "Комиссии и прочее": "-1.00"])
             #expect(try l.decomposition(from: D("2026-11-01"), to: D("2026-11-30"), in: "RUB").months[0].unexplained == "0.00")
         }
     }
@@ -297,7 +311,7 @@ extension Book {
     @Test func securitiesAreMergedAcrossAccounts() throws {
         let t = try TempStore(), b = try book(t)
         let s = try b.vault.db.read { try Portfolio.summary($0, group: .securities, from: D("2026-11-01"), to: D("2026-11-30"), in: "RUB") }
-        #expect([s.value, s.invested, s.profit, s.periodResult, s.periodPayouts] == ["3820.00", "3630.00", "190.00", "389.60", "69.60"])
+        #expect([s.value, s.invested, s.profit, s.periodProfit, s.periodResult, s.periodPayouts] == ["3820.00", "3630.00", "190.00", "320.00", "389.60", "69.60"])
         #expect(s.holdings.map(\.name) == ["ОФЗ ПК", "Акция"])
         let bond = s.holdings[0], share = s.holdings[1]
         // 2 × (1010 − 1000) + 2 × 40 × 0.87
@@ -308,6 +322,21 @@ extension Book {
                 == ["15", "110", "1800.00", "1650.00", "150.00", "300.00"])
         #expect(share.parts == [.init(account: "Брокер", quantity: "10", averagePrice: "100", value: "1200.00"),
                                 .init(account: "ИИС", quantity: "5", averagePrice: "130", value: "600.00")])
+    }
+
+    @Test func soldWithinPeriodStaysInTotals() throws {
+        let t = try TempStore(), b = try book(t)
+        // 25.11 флоатер продан после купона 20.11: в списке его нет, в итогах периода — есть
+        let id = { (sql: String) in try b.vault.db.read { try Int64.fetchOne($0, sql: sql)! } }
+        let broker = try id("SELECT id FROM account WHERE name = 'Брокер'")
+        let share = try id("SELECT id FROM instrument WHERE name = 'Акция'"), floater = try id("SELECT id FROM instrument WHERE name = 'ОФЗ ПК'")
+        try b.holdings(broker, "2026-11-25", [(share, 10, 100)])
+        try b.price(floater, "2026-11-25", 1003, aci: 9)
+        let s = try b.vault.db.read { try Portfolio.summary($0, group: .securities, from: D("2026-11-01"), to: D("2026-11-30"), in: "RUB") }
+        #expect(s.holdings.map(\.name) == ["Акция"])
+        // акции 300 + флоатер 2 × (1012 − 1000) = 24; купон 2 × 40 × 0.87 = 69.60
+        #expect([s.periodProfit, s.periodPayouts, s.periodResult] == ["324.00", "69.60", "393.60"])
+        #expect(s.holdings[0].periodResult == "300.00")
     }
 
     @Test func oneAccountCashNominalAndAci() throws {
@@ -329,7 +358,7 @@ extension Book {
         let t = try TempStore(), b = try book(t)
         let s = try b.vault.db.read { try Portfolio.summary($0, group: .crypto, from: D("2026-11-01"), to: D("2026-11-30"), in: "RUB") }
         #expect(s.holdings.map(\.name) == ["Bitcoin"])
-        #expect([s.value, s.invested, s.profit, s.periodResult] == ["2250000.00", "1800000.00", "450000.00", "450000.00"])
+        #expect([s.value, s.invested, s.profit, s.periodProfit, s.periodResult] == ["2250000.00", "1800000.00", "450000.00", "450000.00", "450000.00"])
         #expect([s.holdings[0].quantity, s.holdings[0].price] == ["0.5", "50000"])
     }
 

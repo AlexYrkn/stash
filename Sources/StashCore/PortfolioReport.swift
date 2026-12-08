@@ -61,6 +61,10 @@ public struct PortfolioSummary: Codable, Sendable, Equatable {
     public var cash: String
     public var invested: String
     public var profit: String
+    /// Прибыль за период по всем бумагам группы, включая проданные к `to`: переоценка открытых позиций, докупленные лоты
+    /// от цены покупки, движение цены проданных до продажи; возврат номинала — тоже сюда. `periodResult − periodPayouts`.
+    public var periodProfit: String
+    /// Итог периода: прибыль + купоны и дивиденды, по всем бумагам группы, включая проданные к `to`.
     public var periodResult: String
     public var periodPayouts: String
     public var holdings: [PortfolioHolding]
@@ -155,22 +159,30 @@ public enum Portfolio {
                                             averagePrice: text(average, Schema.priceScale), value: format(value)))
             }
         }
-        // результат за период — по месяцам, как доход «Инвестиции» (И24); бумаги, проданные к `to`, в список не попадают
+        // результат за период — по месяцам, как доход «Инвестиции» (И24); проданные к `to` в список не попадают, в итоги — да
+        var period = (result: Decimal(0), payouts: Decimal(0))
         var month = from.monthStart()
         while month <= to {
             let (start, end) = (Swift.max(from, month).previous, Swift.min(month.monthEnd, to))
             for a in chosen {
                 guard let parts = try l.instrumentResults(a, after: start, through: end, r) else { continue }
-                for (id, amount) in parts.revaluation where acc[id] != nil { acc[id]!.result += amount }
-                for (id, amount) in parts.payouts where acc[id] != nil { acc[id]!.result += amount }
-                for (id, amount) in parts.income where acc[id] != nil { acc[id]!.payouts += amount }
+                for (id, amount) in parts.revaluation.merging(parts.payouts, uniquingKeysWith: +) {
+                    guard try group.contains(instrument(db, id)) else { continue }
+                    period.result += amount
+                    acc[id]?.result += amount
+                }
+                for (id, amount) in parts.income {
+                    guard try group.contains(instrument(db, id)) else { continue }
+                    period.payouts += amount
+                    acc[id]?.payouts += amount
+                }
             }
             month = month.monthStart(1)
         }
 
         let total = acc.values.reduce(Decimal(0)) { $0 + $1.value }
         var holdings: [PortfolioHolding] = []
-        var sums = (invested: Decimal(0), result: Decimal(0), payouts: Decimal(0))
+        var investedTotal = Decimal(0)
         for (id, x) in acc {
             let info = try instrument(db, id), scale = try Currencies.scale(db, info.currency)
             let averageNano = Ledger.round(x.cost / Decimal(x.quantity))
@@ -178,7 +190,7 @@ public enum Portfolio {
                                          arguments: [id, to.text])
             let nominal = try Int64.fetchOne(db, sql: "SELECT nominal_minor FROM instrument WHERE id = ?", arguments: [id])
             let invested = try l.exactValue(Ledger.minor(quantity: x.quantity, unitNano: averageNano, scale: scale), info.currency, on: to, r)
-            sums.invested += invested; sums.result += x.result; sums.payouts += x.payouts
+            investedTotal += invested
             holdings.append(PortfolioHolding(
                 instrumentId: id, name: info.name, ticker: info.ticker, kind: info.kind, assetClass: info.cls, currency: info.currency,
                 quantity: text(x.quantity, Schema.quantityScale), averagePrice: text(averageNano, Schema.priceScale),
@@ -190,9 +202,9 @@ public enum Portfolio {
         }
         holdings.sort { (Decimal(string: $0.value)!, $1.name) > (Decimal(string: $1.value)!, $0.name) }
         return PortfolioSummary(group: group, from: from, to: to, currency: currency, account: account, accounts: held,
-                                value: format(total), cash: format(cash), invested: format(sums.invested),
-                                profit: format(total - sums.invested), periodResult: format(sums.result),
-                                periodPayouts: format(sums.payouts), holdings: holdings)
+                                value: format(total), cash: format(cash), invested: format(investedTotal),
+                                profit: format(total - investedTotal), periodProfit: format(period.result - period.payouts),
+                                periodResult: format(period.result), periodPayouts: format(period.payouts), holdings: holdings)
     }
 
     /// Купоны, дивиденды и возвраты номинала с датой выплаты в [from, to] по бумагам, которые есть или были в снимках.

@@ -131,7 +131,7 @@ extension Ledger {
     }
 
     /// Результат бумаг счёта за (`after`, `through`] в R: переоценка (количество из снимка × Δ цены между датами
-    /// снимков и концами отрезка, по курсу конца) и зачисленные выплаты, включая возврат номинала (по курсу дня выплаты).
+    /// снимков и концами отрезка, плюс докупленные лоты от цены покупки, по курсу конца) и зачисленные выплаты, включая возврат номинала (по курсу дня выплаты).
     /// Счёт учитывается с первого снимка состава. `nil` — у счёта на этом отрезке нет позиций.
     struct InstrumentResults {
         let start: Day
@@ -166,6 +166,24 @@ extension Ledger {
                 let scale = try Currencies.scale(db, info.currency)
                 native[id, default: 0] += Self.minor(quantity: quantity, unitNano: try unitPrice(instrumentID: id, on: t1), scale: scale)
                     - Self.minor(quantity: quantity, unitNano: try unitPrice(instrumentID: id, on: t0), scale: scale)
+            }
+        }
+        // Докупка в снимке после первого: лот — от своей цены покупки (q₁·avg₁ − q₀·avg₀), а не от рынка на дату снимка.
+        // Первый снимок счёта — начало учёта, там рынок. Продажа — по рынку на дату снимка: цен сделок нет.
+        let bought = try String.fetchAll(db, sql: """
+            SELECT date FROM holdings_snapshot WHERE account_id = ? AND date > ? AND date <= ? ORDER BY date
+            """, arguments: [a.id, start.text, end.text]).map(Day.init)
+        for day in bought {
+            let before = try Holdings.averages(db, accountID: a.id, on: day.previous)
+            for (id, now) in try Holdings.averages(db, accountID: a.id, on: day) {
+                let was = before[id] ?? (quantity: 0, average: 0)
+                let info = try Portfolio.instrument(db, id)
+                guard now.quantity > was.quantity, !info.isUSDT else { continue }
+                let scale = try Currencies.scale(db, info.currency)
+                let cost = Self.minor(quantity: now.quantity, unitNano: now.average, scale: scale)
+                    - Self.minor(quantity: was.quantity, unitNano: was.average, scale: scale)
+                native[id, default: 0] += Self.minor(quantity: now.quantity - was.quantity,
+                                                     unitNano: try unitPrice(instrumentID: id, on: day), scale: scale) - cost
             }
         }
         for (id, amount) in native { out.revaluation[id] = try exactValue(amount, try instrumentCurrency(id), on: end, r) }

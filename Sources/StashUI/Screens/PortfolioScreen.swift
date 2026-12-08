@@ -79,20 +79,17 @@ struct PortfolioContent: View {
 
     private var kpis: some View {
         let s = summary, cur = data.currency
-        let value = dec(s.value), invested = dec(s.invested), profit = dec(s.profit)
-        let result = dec(s.periodResult), payouts = dec(s.periodPayouts)
-        let percent = invested == 0 ? "" : Fmt.share(profit / invested * 100).replacingOccurrences(of: " %", with: "\u{202F}%")
+        let invested = dec(s.invested), profit = dec(s.profit)
+        let percent = invested == 0 ? "" : " (\(profit >= 0 ? "+" : "")"
+            + Fmt.share(profit / invested * 100).replacingOccurrences(of: " %", with: "\u{202F}%") + ")"
+        let sincePurchase = "с покупки \(Fmt.money(s.profit, cur, sign: true))\(percent) · вложено \(Fmt.money(s.invested, cur))"
         let period = Fmt.period(s.from, s.to)
         return CardRow {
             Card { Kpi(label: "Стоимость", value: Fmt.money(s.value, cur),
-                       note: crypto ? "вложено \(Fmt.money(s.invested, cur))"
-                                    : "вложено \(Fmt.money(s.invested, cur)) · деньги на счетах \(Fmt.money(s.cash, cur))") }
-            Card { Kpi(label: "Прибыль с покупки", value: Fmt.money(s.profit, cur, sign: true),
-                       note: "\(profit >= 0 ? "+" : "")\(percent) к вложенному · по средней цене", valueColor: color(profit)) }
-            Card { Kpi(label: "Результат · \(period)", value: Fmt.money(s.periodResult, cur, sign: true),
-                       note: crypto ? "переоценка · в «Доходах» строкой «Крипта»"
-                                    : "переоценка \(Fmt.money("\(result - payouts)", cur, sign: true)) · выплаты \(Fmt.money(s.periodPayouts, cur, sign: true))",
-                       valueColor: color(result)) }
+                       note: crypto ? sincePurchase : sincePurchase + " · деньги на счетах \(Fmt.money(s.cash, cur))") }
+            Card { Kpi(label: "Прибыль · \(period)", value: Fmt.money(s.periodProfit, cur, sign: true),
+                       note: crypto ? "цена монет и продажи · в «Доходах» строкой «Крипта»" : "цена открытых позиций и продажи",
+                       valueColor: color(dec(s.periodProfit))) }
             if crypto {
                 Card { Kpi(label: "Монеты", value: "\(s.holdings.count)",
                            note: "на \(s.accounts.count) \(s.accounts.count == 1 ? "площадке" : "площадках")") }
@@ -100,6 +97,9 @@ struct PortfolioContent: View {
                 let ahead = data.upcoming.filter { $0.kind != "principal" }.compactMap { $0.amount.map(dec) }.reduce(Decimal(0), +)
                 Card { Kpi(label: "Выплаты · \(period)", value: Fmt.money(s.periodPayouts, cur),
                            note: account == nil ? "на руки · впереди за 12 мес. \(Fmt.money("\(ahead)", cur))" : "на руки") }
+                Card { Kpi(label: "Результат · \(period)", value: Fmt.money(s.periodResult, cur, sign: true),
+                           note: "прибыль \(Fmt.money(s.periodProfit, cur, sign: true)) · выплаты \(Fmt.money(s.periodPayouts, cur, sign: true))",
+                           valueColor: color(dec(s.periodResult))) }
             }
         }
     }

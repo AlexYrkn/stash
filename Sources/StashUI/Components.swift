@@ -204,6 +204,32 @@ extension ButtonStyle where Self == ActionButtonStyle {
     static var action: ActionButtonStyle { ActionButtonStyle() }
 }
 
+/// Действие в строке таблицы текстом-ссылкой («Обновить», «Позиции» у счёта; `button.upd` макета).
+struct RowLinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(StashTypography.text(12, weight: 600))
+            .foregroundStyle(Color.cobalt.opacity(configuration.isPressed ? 0.6 : 1))
+            .contentShape(Rectangle())
+    }
+}
+
+extension ButtonStyle where Self == RowLinkButtonStyle {
+    static var rowLink: RowLinkButtonStyle { RowLinkButtonStyle() }
+}
+
+/// Статус-чип (`.chip` макета): текст цвета статуса на его бледном фоне.
+struct Chip: View {
+    let text: String
+    var color: Color = .inkSecondary
+
+    var body: some View {
+        Text(text).font(StashTypography.text(12, weight: 600)).foregroundStyle(color).lineLimit(1)
+            .padding(.horizontal, 9).padding(.vertical, 3)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+}
+
 /// Переключатель «пилюлями» (вкладки в карточках: «Общее · Выплаты · Прибыль»). Своя отрисовка — видна на снимках.
 struct PillPicker<Value: Hashable>: View {
     let items: [Value]

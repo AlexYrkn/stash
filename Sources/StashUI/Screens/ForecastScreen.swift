@@ -444,16 +444,6 @@ private struct RangeBar: View {
     }
 }
 
-private struct Chip: View {
-    let text: String
-    let color: Color
-
-    var body: some View {
-        Text(text).font(.caption.weight(.medium)).foregroundStyle(color).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
-    }
-}
 
 struct ForecastScreen: View {
     @Environment(Workspace.self) private var workspace

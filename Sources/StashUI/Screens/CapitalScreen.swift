@@ -375,12 +375,14 @@ private struct CapitalAccounts: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(groups, id: \.cls) { group in
                     HStack {
-                        Text(Fmt.accountClass[group.cls] ?? group.cls).font(.subheadline.weight(.semibold))
+                        Text(Fmt.accountClass[group.cls] ?? group.cls)
                         Spacer()
                         Text(Fmt.money("\(group.items.reduce(Decimal(0)) { $0 + (Decimal(string: $1.value) ?? 0) })", currency))
-                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
                     }
-                    .padding(.top, 14).padding(.bottom, 4)
+                    .font(StashTypography.text(12.5, weight: 600))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4).padding(.top, 12).padding(.bottom, 4)
                     ForEach(group.items, id: \.account) { AccountRow(account: $0, currency: currency, positions: positions[$0.account]) }
                 }
             }
@@ -394,45 +396,51 @@ private struct AccountRow: View {
     let account: AccountStatus
     let currency: String
     var positions: Portfolio.Group?
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(account.account)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(account.account).font(StashTypography.text(13.5, weight: 600)).lineLimit(1)
                 Text(account.usdt.map { "\(account.currency) · \(Fmt.quantity($0)) USDT" } ?? account.currency)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(StashTypography.text(11.5)).foregroundStyle(.secondary)
             }
-            Spacer()
+            Spacer(minLength: 0)
             if positions != nil {
-                Text("по позициям")
-                    .font(.caption).foregroundStyle(Color.cobalt)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.cobalt.opacity(0.10), in: Capsule())
+                Chip(text: "по позициям", color: .cobalt)
             } else {
-                Text(checked)
-                    .font(.caption)
-                    .foregroundStyle(stale ? Color.warn : .secondary)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background((stale ? Color.warn : Color.primary).opacity(0.10), in: Capsule())
+                Chip(text: checked, color: chipColor)
             }
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Fmt.money(account.value, currency)).fontWeight(.semibold)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(Fmt.money(account.value, currency)).font(StashTypography.heading(15)).monospacedDigit()
                 if account.currency != currency {
-                    Text(Fmt.money(account.balance, account.currency)).font(.caption).foregroundStyle(.secondary)
+                    Text(Fmt.money(account.balance, account.currency))
+                        .font(StashTypography.text(11.5, weight: 500)).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            .frame(minWidth: 130, alignment: .trailing)
-            if let positions {
-                Button("Позиции") { openSection(positions == .crypto ? .crypto : .securities) }.buttonStyle(.action)
-            } else {
-                Button("Обновить") { openEntry(EntryRequest(kind: .balance, account: account.account)) }.buttonStyle(.action)
+            .frame(width: 150, alignment: .trailing)
+            Group {
+                if let positions {
+                    Button("Позиции") { openSection(positions == .crypto ? .crypto : .securities) }
+                } else {
+                    Button("Обновить") { openEntry(EntryRequest(kind: .balance, account: account.account)) }
+                }
             }
+            .buttonStyle(.rowLink)
+            .frame(width: 74, alignment: .trailing)
         }
-        .padding(.vertical, 8)
-        .overlay(alignment: .top) { Divider().opacity(0.5) }
+        .padding(.horizontal, 8).padding(.vertical, 9)
+        .background(hovering ? Color.well : .clear, in: .rect(cornerRadius: 10))
+        .onHover { hovering = $0 }
     }
 
     private var stale: Bool { account.daysSinceSnapshot.map { $0 > 30 } ?? true }
+
+    /// Сегодня — зелёный, старше месяца или без сверки — жёлтый, иначе нейтральный (`.chip.ok/.warn`).
+    private var chipColor: Color {
+        if stale { return .warn }
+        return account.daysSinceSnapshot == 0 ? .pos : .inkSecondary
+    }
 
     private var checked: String {
         let plus = account.opsAfterSnapshot > 0

@@ -279,11 +279,7 @@ private struct EventCard: View {
         }
     }
 
-    private func chip(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.caption.weight(.medium)).foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
-    }
+    private func chip(_ text: String, _ color: Color) -> some View { Chip(text: text, color: color) }
 
     /// `2026-01` → «янв. 2026».
     private static func month(_ key: String) -> String {

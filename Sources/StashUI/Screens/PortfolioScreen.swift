@@ -359,9 +359,9 @@ struct PayoutsSection: View {
     @State var kind: String?
     @State var range: Range = .year
     @State var bucket: Bucket = .month
-    @State private var hoverLabel: String?
+    @State private var hoverKey: String?
 
-    enum Range: Hashable { case received, year, threeYears }
+    enum Range: Hashable { case received, month, year, threeYears }
     enum Bucket: Hashable { case month, quarter, year }
 
     private struct Bar: Identifiable {
@@ -375,13 +375,14 @@ struct PayoutsSection: View {
             guard p.kind != "principal", kind == nil || p.kind == kind else { return false }
             switch range {
             case .received: return p.status == .credited && p.payDate >= t.monthStart(-11)
+            case .month: return p.payDate >= t.monthStart() && p.payDate < t.monthStart(1)
             case .year: return p.payDate >= t.monthStart() && p.payDate < t.monthStart(12)
             case .threeYears: return p.payDate >= t.monthStart() && p.payDate < t.monthStart(36)
             }
         }
     }
 
-    private var months: Int { range == .threeYears ? 36 : 12 }
+    private var months: Int { switch range { case .month: 1; case .threeYears: 36; case .received, .year: 12 } }
 
     var body: some View {
         let cur = data.currency, items = lines
@@ -394,13 +395,13 @@ struct PayoutsSection: View {
         Card {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Купоны и дивиденды").font(StashTypography.heading(15))
-                Text(range == .received ? "на руки после НДФЛ · получено за 12 месяцев" : "на руки после НДФЛ · впереди: \(months) месяцев с текущего")
+                Text(range == .received ? "на руки после НДФЛ · получено за 12 месяцев" : "на руки после НДФЛ · впереди: " + (months == 1 ? "текущий месяц" : "\(months) месяцев с текущего"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
                 PillPicker(items: [nil, "coupon", "dividend"], selection: $kind) { $0 == "coupon" ? "Купоны" : $0 == "dividend" ? "Дивиденды" : "Все" }
-                PillPicker(items: [Range.received, .year, .threeYears], selection: $range) {
-                    switch $0 { case .received: "Получено"; case .year: "12 мес."; case .threeYears: "3 года" }
+                PillPicker(items: [Range.received, .month, .year, .threeYears], selection: $range) {
+                    switch $0 { case .received: "Получено"; case .month: "1 мес."; case .year: "12 мес."; case .threeYears: "3 года" }
                 }
                 PillPicker(items: [Bucket.month, .quarter, .year], selection: $bucket) {
                     switch $0 { case .month: "Месяцы"; case .quarter: "Кварталы"; case .year: "Годы" }
@@ -451,13 +452,22 @@ struct PayoutsSection: View {
                 }
             }
         }
-        let hovered = bars.filter { $0.label == hoverLabel }
+        // X — ключ корзины, не подпись: подписи месяцев без года повторяются («февр.» каждый год).
+        // Домен задан явно: иначе порядок категорий берётся из марок, и полоса наведения,
+        // нарисованная раньше столбцов, переставляет месяцы.
+        let labels = Dictionary(keys, uniquingKeysWith: { a, _ in a })
+        // 36 месяцев не влезают подписями: подписаны начала кварталов.
+        let axisKeys = keys.count > 12 && bucket == .month
+            ? keys.map(\.0).filter { ["01", "04", "07", "10"].contains($0.suffix(2)) } : keys.map(\.0)
+        // Один-два столбца на всю ширину смотрятся как заливка.
+        let width: MarkDimension = keys.count < 6 ? .fixed(56) : .automatic
+        let hovered = bars.filter { $0.key == hoverKey }
         return Chart {
             if let first = hovered.first {
                 let sum = { (kind: String?) in hovered.filter { kind == nil || $0.kind == kind }.map(\.amount).reduce(0, +) }
                 let rough = hovered.contains { !$0.exact && $0.amount > 0 }
-                RectangleMark(x: .value("Период", first.label)).foregroundStyle(Color.well)
-                PointMark(x: .value("Период", first.label), y: .value("Сумма", sum(nil)))
+                RectangleMark(x: .value("Период", first.key)).foregroundStyle(Color.well)
+                PointMark(x: .value("Период", first.key), y: .value("Сумма", sum(nil)))
                     .opacity(0)
                     .annotation(position: .top, spacing: 6, overflowResolution: tipOverflow) {
                         ChartTip {
@@ -469,10 +479,10 @@ struct PayoutsSection: View {
                     }
             }
             ForEach(bars) { b in
-                BarMark(x: .value("Период", b.label), y: .value("Сумма", b.amount))
+                BarMark(x: .value("Период", b.key), y: .value("Сумма", b.amount), width: width)
                     .foregroundStyle(Color.chart[b.kind == "coupon" ? 1 : 2].opacity(b.exact ? 1 : 0.45))
             }
-            if average > 0 {
+            if average > 0 && keys.count > 1 {
                 RuleMark(y: .value("В среднем", average))
                     .foregroundStyle(Color.inkSecondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -481,8 +491,9 @@ struct PayoutsSection: View {
                     }
             }
         }
-        .chartHoverX($hoverLabel)
-        .chartXAxis { AxisMarks { v in AxisValueLabel { if let s = v.as(String.self) { Text(s).font(.caption2) } } } }
+        .chartHoverX($hoverKey)
+        .chartXScale(domain: keys.map(\.0))
+        .chartXAxis { AxisMarks(values: axisKeys) { v in AxisValueLabel { if let k = v.as(String.self) { Text(labels[k] ?? k).font(.caption2) } } } }
         .chartYAxis(.hidden)
         .frame(height: 200)
         .safeAreaInset(edge: .bottom) {

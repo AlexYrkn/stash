@@ -59,6 +59,8 @@ public enum Snapshots {
         shots.append(("securities-dark", AnyView(PortfolioContent(data: securities, account: securities.all.accounts.first)), .dark))
         shots.append(("securities-coupons", AnyView(PayoutsSection(data: securities).screenInsets()), .light))
         shots.append(("securities-coupons-3y", AnyView(PayoutsSection(data: securities, range: .threeYears, bucket: .quarter).screenInsets()), .dark))
+        shots.append(("securities-coupons-3y-months", AnyView(PayoutsSection(data: securities, range: .threeYears).screenInsets()), .light))
+        shots.append(("securities-coupons-1m", AnyView(PayoutsSection(data: securities, range: .month).screenInsets()), .light))
         let crypto = try load(PortfolioData.load(.crypto), ctx(.year))
         shots.append(("crypto", AnyView(PortfolioContent(data: crypto, expanded: Set(crypto.all.holdings.prefix(1).map(\.instrumentId)), mix: .accounts)), .light))
 

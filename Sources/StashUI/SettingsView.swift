@@ -19,12 +19,15 @@ struct SettingsView: View {
             VStack(spacing: 12) {
                 SettingsCard("Сейфы") {
                     ForEach(model.vaults) { info in
-                        LabeledContent(info.name) {
-                            VStack(alignment: .trailing) {
-                                Text(info.url.path(percentEncoded: false)).textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(info.name)
+                                Spacer()
                                 Text(info.sizeBytes.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
                             }
-                            .font(.callout)
+                            Text((info.url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
+                                .font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         }
                     }
                 }

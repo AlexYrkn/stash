@@ -8,7 +8,7 @@ CONFIG="${CONFIG:-release}"
 swift build -c "$CONFIG" --product StashApp
 swift build -c "$CONFIG" --product stash
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/StashApp"
-VERSION="0.2.1"
+VERSION="0.2.2"
 case "${FLAVOR:-release}" in
   release) APP="build/stash.app"; ID="tech.alexyrkn.stash"; NAME="stash"; DATA="stash" ;;
   dev) APP="build/stash-dev.app"; ID="tech.alexyrkn.stash.dev"; NAME="stash dev"; DATA="stash-dev" ;;

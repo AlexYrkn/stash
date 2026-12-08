@@ -359,6 +359,7 @@ struct PayoutsSection: View {
     @State var kind: String?
     @State var range: Range = .year
     @State var bucket: Bucket = .month
+    @State private var hoverLabel: String?
 
     enum Range: Hashable { case received, year, threeYears }
     enum Bucket: Hashable { case month, quarter, year }
@@ -450,7 +451,23 @@ struct PayoutsSection: View {
                 }
             }
         }
+        let hovered = bars.filter { $0.label == hoverLabel }
         return Chart {
+            if let first = hovered.first {
+                let sum = { (kind: String?) in hovered.filter { kind == nil || $0.kind == kind }.map(\.amount).reduce(0, +) }
+                let rough = hovered.contains { !$0.exact && $0.amount > 0 }
+                RectangleMark(x: .value("Период", first.label)).foregroundStyle(Color.well)
+                PointMark(x: .value("Период", first.label), y: .value("Сумма", sum(nil)))
+                    .opacity(0)
+                    .annotation(position: .top, spacing: 6, overflowResolution: tipOverflow) {
+                        ChartTip {
+                            Text(first.label)
+                            TipValue(text: (rough ? "≈ " : "") + money(sum(nil)))
+                            if sum("coupon") > 0 { Text("купоны \(money(sum("coupon")))") }
+                            if sum("dividend") > 0 { Text("дивиденды \(money(sum("dividend")))") }
+                        }
+                    }
+            }
             ForEach(bars) { b in
                 BarMark(x: .value("Период", b.label), y: .value("Сумма", b.amount))
                     .foregroundStyle(Color.chart[b.kind == "coupon" ? 1 : 2].opacity(b.exact ? 1 : 0.45))
@@ -464,6 +481,7 @@ struct PayoutsSection: View {
                     }
             }
         }
+        .chartHoverX($hoverLabel)
         .chartXAxis { AxisMarks { v in AxisValueLabel { if let s = v.as(String.self) { Text(s).font(.caption2) } } } }
         .chartYAxis(.hidden)
         .frame(height: 200)

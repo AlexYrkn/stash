@@ -201,14 +201,22 @@ private func monthAxis(_ count: Int) -> some AxisContent {
     }
 }
 
+/// Месяц, ближайший к дате под курсором.
+private func nearestMonth(_ months: [MonthPoint], _ date: Date?) -> MonthPoint? {
+    guard let date else { return nil }
+    return months.min { abs($0.end.date.timeIntervalSince(date)) < abs($1.end.date.timeIntervalSince(date)) }
+}
+
 private struct CapitalLineChart: View {
     let data: CapitalData
+    @State private var hoverDate: Date?
 
     var body: some View {
         let cur = data.decomposition.currency
         let values = data.months.map { Fmt.plot($0.capital) }
         let (lo, hi) = (values.min() ?? 0, values.max() ?? 1)
         let pad = max((hi - lo) * 0.1, 1)
+        let hovered = nearestMonth(data.months, hoverDate)
         Chart {
             ForEach(data.months, id: \.month) { p in
                 AreaMark(x: .value("Месяц", monthDate(p)), yStart: .value("Низ", lo - pad), yEnd: .value("Капитал", Fmt.plot(p.capital)))
@@ -222,7 +230,18 @@ private struct CapitalLineChart: View {
                         .foregroundStyle(Color.cobalt)
                 }
             }
+            if let p = hovered {
+                hoverRule("Месяц", monthDate(p))
+                hoverPoint(.value("Месяц", monthDate(p)), .value("Капитал", Fmt.plot(p.capital)), .cobalt)
+                    .annotation(position: .top, spacing: 8, overflowResolution: tipOverflow) {
+                        ChartTip {
+                            TipValue(text: Fmt.money(p.capital, cur))
+                            Text("на конец \(Fmt.day(p.end, year: true))")
+                        }
+                    }
+            }
         }
+        .chartHoverX($hoverDate)
         .chartYScale(domain: (lo - pad)...(hi + pad))
         .chartXScale(range: .plotDimension(endPadding: 24))
         .chartXAxis { monthAxis(data.months.count) }
@@ -238,6 +257,7 @@ private struct CapitalLineChart: View {
 
 private struct CurrencyShareChart: View {
     let data: CapitalData
+    @State private var hoverDate: Date?
 
     private struct Share: Identifiable {
         let date: Date
@@ -252,12 +272,27 @@ private struct CurrencyShareChart: View {
             return [Share(date: monthDate(p), currency: "$", percent: usd),
                     Share(date: monthDate(p), currency: "₽", percent: 100 - usd)]
         }
+        let cur = data.decomposition.currency
+        let hovered = nearestMonth(data.months, hoverDate)
         Chart {
             ForEach(shares) { s in
                 AreaMark(x: .value("Месяц", s.date), y: .value("Доля", s.percent), stacking: .standard)
                     .foregroundStyle(by: .value("Валюта", s.currency))
             }
+            if let p = hovered {
+                let usd = Fmt.plot(p.usdShare)
+                let inUsd = (Decimal(string: p.capital) ?? 0) * (Decimal(string: p.usdShare ?? "0") ?? 0) / 100
+                hoverRule("Месяц", monthDate(p))
+                hoverPoint(.value("Месяц", monthDate(p)), .value("Доля", usd), .usd)
+                    .annotation(position: .top, spacing: 8, overflowResolution: tipOverflow) {
+                        ChartTip {
+                            TipValue(text: "$ \(Fmt.percent(p.usdShare)) · ₽ \(Fmt.percent(String(format: "%.1f", 100 - usd)))")
+                            Text("на конец \(Fmt.day(p.end, year: true)): в $ \(Fmt.compact("\(inUsd)", cur)) из \(Fmt.compact(p.capital, cur))")
+                        }
+                    }
+            }
         }
+        .chartHoverX($hoverDate)
         .chartForegroundStyleScale(["$": Color.usd, "₽": Color.rub])
         .chartYScale(domain: 0...100)
         .chartYAxis {

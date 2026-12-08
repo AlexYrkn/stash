@@ -151,15 +151,45 @@ private struct Donut: View {
                 SectorMark(angle: .value("Сумма", s.value), innerRadius: .ratio(0.62), angularInset: 1.5)
                     .cornerRadius(2)
                     .foregroundStyle(s.color)
+                    .opacity(hovered == nil || hovered?.id == s.id ? 1 : 0.35)
             }
             .chartLegend(.hidden)
+            .chartOverlay { proxy in
+                GeometryReader { g in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .onContinuousHover { phase in hover(phase, proxy, g) }
+                }
+            }
             .frame(width: size, height: size)
             .overlay {
                 VStack(spacing: 1) {
-                    Text(Fmt.compact(total, currency)).font(.callout.weight(.semibold)).monospacedDigit()
-                    Text("всего").font(.caption2).foregroundStyle(.secondary)
+                    if let s = hovered {
+                        Text(s.text).font(.callout.weight(.semibold)).monospacedDigit()
+                        Text("\(s.name) · \(Fmt.percent(s.share))").font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).frame(maxWidth: size * 0.6)
+                    } else {
+                        Text(Fmt.compact(total, currency)).font(.callout.weight(.semibold)).monospacedDigit()
+                        Text("всего").font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
+                .allowsHitTesting(false)
             }
+    }
+
+    @State private var hoveredId: String?
+    private var hovered: Slice? { slices.first { $0.id == hoveredId } }
+
+    /// Сектор под курсором: только на кольце, не в его дырке и не за краем.
+    private func hover(_ phase: HoverPhase, _ proxy: ChartProxy, _ g: GeometryProxy) {
+        guard case .active(let point) = phase, let frame = proxy.plotFrame else { hoveredId = nil; return }
+        let plot = g[frame]
+        let radius = min(plot.width, plot.height) / 2
+        let distance = hypot(point.x - plot.midX, point.y - plot.midY)
+        guard distance >= radius * 0.62, distance <= radius,
+              let value = proxy.value(atAngle: proxy.angle(at: CGPoint(x: point.x - plot.minX, y: point.y - plot.minY)), as: Double.self)
+        else { hoveredId = nil; return }
+        var sum = 0.0
+        hoveredId = slices.first { sum += $0.value; return value <= sum }?.id ?? slices.last?.id
     }
 
     private var legend: some View {
@@ -208,7 +238,7 @@ private struct OverviewDynamics: View {
             SectionTitle(text: "Динамика", detail: Fmt.period(data.report.from, data.report.to))
             OverviewKpis(data: data)
             CardPair {
-                OverviewPace(pace: data.pace, currency: data.report.currency)
+                OverviewPace(pace: data.pace, today: data.today, currency: data.report.currency)
                 OverviewDrivers(comparison: data.comparison, currency: data.report.currency)
             }
         }
@@ -254,9 +284,24 @@ private struct OverviewKpis: View {
 
 private struct OverviewPace: View {
     let pace: Pace
+    let today: Day
     let currency: String
+    @State private var hoverDay: Double?
 
     private var delta: Decimal { decimal(pace.delta) }
+
+    /// День месяца под курсором.
+    private var hovered: Pace.Point? {
+        guard let hoverDay else { return nil }
+        let day = min(max(Int(hoverDay.rounded()), 1), pace.days.count)
+        return pace.days.first { $0.day == day }
+    }
+
+    /// Дата дня в этом месяце (`offset` 0) или прошлом (−1); в коротком прошлом месяце — его последний день.
+    private func date(_ day: Int, _ offset: Int) -> String {
+        let start = today.monthStart(offset)
+        return Fmt.day(Day(y: start.y, m: start.m, d: min(day, start.monthEnd.d)))
+    }
 
     private var verdict: (text: String, color: Color, icon: String?) {
         let percent = pace.deltaPercent.map { Fmt.percent($0.replacingOccurrences(of: "-", with: "")) }
@@ -289,11 +334,35 @@ private struct OverviewPace: View {
             }
             .font(.callout.weight(.medium))
             .foregroundStyle(verdict.color)
-            Chart(points) { p in
-                LineMark(x: .value("День", p.day), y: .value("Траты", p.value), series: .value("Ряд", p.series))
-                    .foregroundStyle(by: .value("Ряд", p.series))
-                    .lineStyle(StrokeStyle(lineWidth: p.series == "Этот месяц" ? 2.75 : 2, lineJoin: .round))
+            Chart {
+                ForEach(points) { p in
+                    LineMark(x: .value("День", p.day), y: .value("Траты", p.value), series: .value("Ряд", p.series))
+                        .foregroundStyle(by: .value("Ряд", p.series))
+                        .lineStyle(StrokeStyle(lineWidth: p.series == "Этот месяц" ? 2.75 : 2, lineJoin: .round))
+                }
+                if let h = hovered {
+                    let current = h.current.map(Fmt.plot), previous = h.previous.map(Fmt.plot)
+                    hoverRule("День", h.day)
+                    if let previous { hoverPoint(.value("День", h.day), .value("Траты", previous), .secondary) }
+                    if let current { hoverPoint(.value("День", h.day), .value("Траты", current), .cobalt) }
+                    PointMark(x: .value("День", h.day), y: .value("Траты", max(current ?? 0, previous ?? 0)))
+                        .opacity(0)
+                        .annotation(position: .top, spacing: 10, overflowResolution: tipOverflow) {
+                            ChartTip {
+                                Text("День \(h.day)")
+                                if let c = h.current {
+                                    TipValue(text: Fmt.money(c, currency))
+                                    Text("этот месяц · \(date(h.day, 0))")
+                                }
+                                if let p = h.previous {
+                                    TipValue(text: Fmt.money(p, currency), color: .inkSecondary)
+                                    Text("прошлый · \(date(h.day, -1))")
+                                }
+                            }
+                        }
+                }
             }
+            .chartHoverX($hoverDay)
             .chartForegroundStyleScale(["Этот месяц": Color.cobalt, "Прошлый месяц": Color.secondary])
             .chartLegend(position: .bottom, alignment: .leading)
             .chartXScale(domain: 1...max(2, pace.days.count))

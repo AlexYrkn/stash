@@ -77,6 +77,25 @@ import Testing
         #expect(try v.db.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM holdings_snapshot") } == 0)
     }
 
+    @Test func deleteRemovesSnapshotOnDateAndKeepsCash() throws {
+        let t = try TempStore(), v = try vault(t)
+        _ = try set(v, #"{"instrument": 1, "quantity": "10", "average_price": "100"}"#, date: "2026-11-01")
+        _ = try set(v, #"{"instrument": 1, "quantity": "15", "average_price": "106"}, {"instrument": 2, "quantity": "3", "average_price": "985.5"}"#)
+
+        let r = result(try agentCall("holdings delete", ["account": "Брокер", "date": "2026-11-30"], vault: v))
+        let removed = try #require(r["removed"] as? [[String: Any]])
+        #expect(removed.map { $0["change"] as? String } == ["removed", "removed"])
+        #expect(removed.map { $0["quantity_before"] as? String } == ["15", "3"])
+        try v.db.read { (db: Database) throws in
+            #expect(try String.fetchAll(db, sql: "SELECT date FROM holdings_snapshot") == ["2026-11-01"])
+            #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM position") == 1)
+            #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM balance_snapshot WHERE date = '2026-11-30'") == 1)
+        }
+
+        #expect(code(try agentCall("holdings delete", ["account": "Брокер", "date": "2026-11-30"], vault: v)) == "not_found")
+        #expect(code(try agentCall("holdings delete", ["account": "Нет", "date": "2026-11-01"], vault: v)) == "not_found")
+    }
+
     @Test func listAndPayoutsThroughAPI() throws {
         let t = try TempStore(), v = try vault(t)
         _ = try set(v, #"{"instrument": 1, "quantity": "10", "average_price": "100"}"#)

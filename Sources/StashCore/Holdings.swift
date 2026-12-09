@@ -27,6 +27,13 @@ public struct HoldingsSetResult: Codable, Sendable, Equatable {
     public var changes: [HoldingsChange]
 }
 
+public struct HoldingsDeleteResult: Codable, Sendable, Equatable {
+    public var account: String
+    public var date: Day
+    /// Позиции удалённого снимка — разница с пустым составом.
+    public var removed: [HoldingsChange]
+}
+
 /// Снимок состава счёта (И10, И19, И21): позиции и денежная сверка на дату — одной транзакцией.
 public enum Holdings {
     struct Input: Decodable {
@@ -97,6 +104,20 @@ public enum Holdings {
             return dryRun ? .rollback : .commit
         }
         return result!
+    }
+
+    /// Удалить снимок состава счёта на дату (позиции уходят с ним). Сверка денег на ту же дату остаётся — её удаляет `balances delete`.
+    public static func delete(_ db: Database, account name: String, date: Day) throws -> HoldingsDeleteResult {
+        guard let accountID = try Int64.fetchOne(db, sql: "SELECT id FROM account WHERE name = ?", arguments: [name]) else {
+            throw APIError(.notFound, "Нет счёта «\(name)»")
+        }
+        guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM holdings_snapshot WHERE account_id = ? AND date = ?)",
+                                arguments: [accountID, date.text]) == true else {
+            throw APIError(.notFound, "У счёта «\(name)» нет снимка состава на \(date.text)")
+        }
+        let removed = try changes(db, before: averages(db, accountID: accountID, on: date), after: [:])
+        try db.execute(sql: "DELETE FROM holdings_snapshot WHERE account_id = ? AND date = ?", arguments: [accountID, date.text])
+        return HoldingsDeleteResult(account: name, date: date, removed: removed)
     }
 
     /// Количество и средняя из последнего снимка счёта на дату или раньше.

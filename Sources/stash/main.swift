@@ -52,6 +52,7 @@ let usage = """
       instruments add --source manual --name N --kind share|bond|fund|crypto|other --currency RUB [--class C]
       instruments class 12 --class money_market       prices set 12 --date D --price P [--aci A]   только ручные
       holdings set --account A --date D --cash X --file positions.json [--dry-run]
+      holdings delete --account A --date D   сверка денег на эту дату остаётся (balances delete)
       holdings list [--group securities|crypto] [--account A] [--from D --to D] [--currency RUB|USD]
       payouts list --from D --to D [--currency RUB|USD] [--today D]
       prices refresh   цены и выплаты из T-Invest и CoinGecko (приложение делает это само каждый день)

@@ -177,6 +177,10 @@ public enum AgentAPI {
                                  file: Data(file.utf8), dryRun: req.flag("dry_run"))
             })
         },
+        "holdings delete": write("Удалить снимок состава счёта на дату; сверка денег на эту дату остаётся (balances delete)",
+                                 ["account", "date"], required: ["account", "date"]) { db, a in
+            try Holdings.delete(db, account: a.string("account"), date: a.day("date"))
+        },
         "holdings list": read("Позиции, сведённые по счетам, и результат за период (group: securities|crypto; account — один счёт; по умолчанию с 1-го числа по сегодня)",
                               period.union(["group", "account"])) { db, a in
             let today = try Self.today()

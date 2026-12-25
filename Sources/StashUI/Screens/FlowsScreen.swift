@@ -93,6 +93,13 @@ private struct FlowGroup: Identifiable {
     var foldable = false
     var id: String { title }
     var sum: Decimal { rows.reduce(0) { $0 + $1.amount } }
+    var previous: Decimal { rows.reduce(0) { $0 + $1.previous } }
+}
+
+/// Строка раскрытия с id, уникальным на всю таблицу: при повторах («Прочее» в двух событиях) `LazyVStack` теряет строки.
+private struct Detail<Value>: Identifiable {
+    let id: String
+    let value: Value
 }
 
 private func dec(_ text: String) -> Decimal { Decimal(string: text) ?? 0 }
@@ -167,9 +174,11 @@ struct FlowsContent: View {
     @State private var eventsFolded = false
     @State private var open: Set<String>
 
-    private static let amountWidth: CGFloat = 120
-    private static let shareWidth: CGFloat = 130
+    private static let amountWidth: CGFloat = 104
+    private static let shareWidth: CGFloat = 100
     private static let deltaWidth: CGFloat = 130
+    private static let columnGap: CGFloat = 14
+    private static let chevronWidth: CGFloat = 12
 
     /// `open` — раскрытые строки (`"c:<категория>"`); по умолчанию первая.
     init(data: FlowsData, open: Set<String>? = nil) {
@@ -289,10 +298,11 @@ struct FlowsContent: View {
 
     // MARK: таблица
 
+    /// Плоский ленивый список: раскрытая категория показывает все операции, а их за год бывают сотни.
     private func table(_ groups: [FlowGroup]) -> some View {
         let total = groups.reduce(Decimal(0)) { $0 + $1.sum }
         let zero = money(0)
-        return VStack(spacing: 0) {
+        return LazyVStack(spacing: 0) {
             columnHeader
             ForEach(groups) { group in
                 let visibleRows = group.rows.filter { row in
@@ -300,10 +310,11 @@ struct FlowsContent: View {
                         || money(abs(row.amount)) != zero || money(abs(row.previous)) != zero
                 }
                 if !visibleRows.isEmpty {
-                    groupHeader(group)
+                    groupHeader(group, total: total)
                     if !(group.foldable && eventsFolded) {
                         ForEach(visibleRows) { row in
                             rowView(row, total: total)
+                            if open.contains(row.id) { drilldown(row) }
                         }
                     }
                 }
@@ -319,165 +330,171 @@ struct FlowsContent: View {
         Rectangle().fill(Color.hair).frame(height: 1 / displayScale).allowsHitTesting(false)
     }
 
-    private var columnHeader: some View {
-        HStack(spacing: 12) {
-            Text("Категория").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Сумма").frame(width: Self.amountWidth, alignment: .trailing)
-            Text("Доля").frame(width: Self.shareWidth, alignment: .leading)
-            Text("К пред. периоду").frame(width: Self.deltaWidth, alignment: .trailing)
+    /// Сетка таблицы: одни и те же колонки у шапки, групп и категорий.
+    private func columns(_ title: some View, amount: some View, share: some View, delta: some View) -> some View {
+        HStack(spacing: Self.columnGap) {
+            title.frame(maxWidth: .infinity, alignment: .leading)
+            amount.lineLimit(1).minimumScaleFactor(0.8).frame(width: Self.amountWidth, alignment: .trailing)
+            share.frame(width: Self.shareWidth, alignment: .trailing)
+            delta.frame(width: Self.deltaWidth, alignment: .trailing)
         }
-        .font(StashTypography.text(12, weight: 600)).foregroundStyle(Color.inkSecondary)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background { Rectangle().fill(Color.well) }
+        .padding(.horizontal, 16)
+    }
+
+    private var columnHeader: some View {
+        columns(Text("Категория"), amount: Text("Сумма"), share: Text("Доля"), delta: Text("К пред. периоду"))
+            .font(StashTypography.text(11.5, weight: 500)).foregroundStyle(.secondary)
+            .padding(.top, 12).padding(.bottom, 8)
     }
 
     @ViewBuilder
-    private func groupHeader(_ group: FlowGroup) -> some View {
-        let content = HStack(spacing: 8) {
-            if group.foldable { chevron(open: !eventsFolded) }
-            Text(group.title)
-            if group.foldable && eventsFolded {
-                Text("· \(group.rows.count) свёрнуто").font(StashTypography.text(12)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(money(group.sum)).monospacedDigit()
-        }
-        .font(StashTypography.text(12.5, weight: 700)).foregroundStyle(Color.inkSecondary)
-        .padding(.horizontal, 16).padding(.vertical, 9)
-        .background { Rectangle().fill(Color.well) }
-        .overlay(alignment: .top) { tableRule }
+    private func groupHeader(_ group: FlowGroup, total: Decimal) -> some View {
+        let content = columns(
+            HStack(spacing: 8) {
+                if group.foldable { chevron(open: !eventsFolded) }
+                Text(group.title).font(StashTypography.heading(14)).lineLimit(1)
+                if group.foldable && eventsFolded {
+                    Text("· \(group.rows.count) свёрнуто").font(StashTypography.text(12)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            },
+            amount: Text(money(group.sum)).font(StashTypography.heading(14)).monospacedDigit()
+                .foregroundStyle(group.sum < 0 ? Color.neg : .ink),
+            share: shareText(group.sum, total: total),
+            delta: deltaView(group.sum, previous: group.previous))
+            .foregroundStyle(Color.ink)
+            .padding(.vertical, 10)
+            .overlay(alignment: .top) { tableRule }
         if group.foldable {
-            Button { eventsFolded.toggle() } label: { content.contentShape(Rectangle()) }.buttonStyle(.plain)
+            Button { eventsFolded.toggle() } label: { content }.buttonStyle(TableRowButtonStyle(fill: .well))
         } else {
-            content
+            content.background { Rectangle().fill(Color.well) }
         }
     }
 
     private func chevron(open: Bool) -> some View {
         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+            .rotationEffect(.degrees(open ? 90 : 0)).frame(width: Self.chevronWidth)
     }
 
     private func rowView(_ row: FlowRow, total: Decimal) -> some View {
         let isOpen = open.contains(row.id)
-        return VStack(spacing: 0) {
-            Button {
-                if isOpen { open.remove(row.id) } else { open.insert(row.id) }
-            } label: {
-                HStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        chevron(open: isOpen)
-                        Text(row.title).font(StashTypography.text(13.5, weight: 600)).lineLimit(1)
-                        if row.monthEntries > 0 { chip("точность: месяц") }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(money(row.amount)).font(StashTypography.heading(14.5)).tracking(-0.15)
-                        .monospacedDigit().foregroundStyle(row.amount < 0 ? Color.neg : .ink)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(width: Self.amountWidth, alignment: .trailing)
-                    shareBar(row.amount, total: total).frame(width: Self.shareWidth, alignment: .leading)
-                    deltaView(row).frame(width: Self.deltaWidth, alignment: .trailing)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if isOpen { drilldown(row) }
+        return Button {
+            if isOpen { open.remove(row.id) } else { open.insert(row.id) }
+        } label: {
+            columns(
+                HStack(spacing: 8) {
+                    chevron(open: isOpen)
+                    Text(row.title).font(StashTypography.text(13.5, weight: 600)).lineLimit(1)
+                    if !row.ops.isEmpty { opCount(row.ops.count) }
+                    if row.monthEntries > 0 { chip("точность: месяц") }
+                },
+                amount: Text(money(row.amount)).font(StashTypography.text(13.5, weight: 700)).monospacedDigit()
+                    .foregroundStyle(row.amount < 0 ? Color.neg : .ink),
+                share: shareBar(row.amount, total: total),
+                delta: deltaView(row.amount, previous: row.previous))
+                .padding(.vertical, 10)
+                .overlay(alignment: .top) { tableRule }
         }
-        .overlay(alignment: .top) { tableRule }
+        .buttonStyle(TableRowButtonStyle())
+    }
+
+    private func opCount(_ count: Int) -> some View {
+        Text("\(count)").font(StashTypography.text(11, weight: 500)).monospacedDigit().foregroundStyle(.secondary)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Color.well, in: Capsule())
+            .fixedSize()
+            .help("\(count) \(plural(count, "операция", "операции", "операций"))")
+    }
+
+    private func shareText(_ amount: Decimal, total: Decimal) -> some View {
+        Text(total > 0 && amount > 0 ? share(amount, of: total) : "—")
+            .font(StashTypography.text(12.5)).foregroundStyle(Color.inkSecondary).monospacedDigit().lineLimit(1)
     }
 
     private func shareBar(_ amount: Decimal, total: Decimal) -> some View {
         let fraction = total > 0 && amount > 0 ? min(1, NSDecimalNumber(decimal: amount / total).doubleValue) : 0
-        return HStack(spacing: 8) {
+        return HStack(spacing: 4) {
             GeometryReader { proxy in
                 Capsule().fill(Color.well)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(data.currency == "USD" ? Color.usd : Color.rub)
-                            .frame(width: proxy.size.width * fraction)
+                        if fraction > 0 {
+                            Capsule().fill(data.currency == "USD" ? Color.usd : Color.rub)
+                                .frame(width: max(proxy.size.height, proxy.size.width * fraction))
+                        }
                     }
             }
-            .frame(height: 7)
-            Text(fraction > 0 ? share(amount, of: total) : "—")
-                .font(StashTypography.text(12.5)).foregroundStyle(Color.inkSecondary).monospacedDigit()
-                .frame(width: 50, alignment: .trailing)
+            .frame(height: 5)
+            shareText(amount, total: total).frame(width: 44, alignment: .trailing)
         }
     }
 
-    private func deltaView(_ row: FlowRow) -> some View {
-        let diff = row.amount - row.previous
-        return VStack(alignment: .trailing, spacing: 1) {
-            if row.amount == 0 && row.previous == 0 {
-                Text("—").foregroundStyle(.secondary)
-            } else {
-                Text(row.previous == 0 ? "новое" : (diff < 0 ? "−" : "+") + share(abs(diff), of: abs(row.previous)))
-                    .font(StashTypography.text(13, weight: 600)).foregroundStyle(color(for: diff))
-                Text(signed(diff, compact: true)).font(StashTypography.text(11.5)).foregroundStyle(Color.inkSecondary)
+    /// Изменение одной строкой: сумма и процент, проценты — ровной колонкой.
+    @ViewBuilder
+    private func deltaView(_ amount: Decimal, previous: Decimal) -> some View {
+        let diff = amount - previous
+        if diff == 0 {
+            Text("—").font(StashTypography.text(12.5)).foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 6) {
+                Text(signed(diff, compact: true)).font(StashTypography.text(12)).foregroundStyle(Color.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Text(previous == 0 ? "новое" : (diff < 0 ? "−" : "+") + share(abs(diff), of: abs(previous)))
+                    .font(StashTypography.text(12.5, weight: 600)).foregroundStyle(color(for: diff))
+                    .frame(width: 54, alignment: .trailing)
             }
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
-        .font(StashTypography.text(13)).monospacedDigit()
     }
 
     // MARK: раскрытие строки
 
+    @ViewBuilder
     private func drilldown(_ row: FlowRow) -> some View {
-        let shown = row.ops.prefix(6)
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(row.breakdown, id: \.category) { part in
-                HStack {
-                    Text(part.category).font(StashTypography.instrumentName).foregroundStyle(Color.inkSecondary)
-                    Spacer()
-                    Text(money(part.amount)).font(StashTypography.text(12.5, weight: 700)).monospacedDigit()
-                }
-                .padding(.vertical, 7)
-            }
-            ForEach(Array(shown), id: \.id) { op in
-                opView(op, in: row)
-                    .overlay(alignment: .top) {
-                        if !row.breakdown.isEmpty || op.id != shown.first?.id { tableRule }
-                    }
-            }
-            if row.ops.count > 6 {
-                Text("…и ещё \(row.ops.count - 6) \(plural(row.ops.count - 6, "операция", "операции", "операций"))")
-                    .padding(.vertical, 7).overlay(alignment: .top) { tableRule }
-            }
-            if row.monthEntries > 0 {
-                Label("из таблицы, без операций · \(row.monthEntries) \(plural(row.monthEntries, "запись", "записи", "записей"))",
-                      systemImage: "clock")
-                    .padding(.vertical, 7)
-            }
-            if row.ops.isEmpty && row.monthEntries == 0 && row.breakdown.isEmpty {
-                Text("операций нет").padding(.vertical, 7)
-            }
+        ForEach(row.breakdown.map { Detail(id: "\(row.id)/\($0.category)", value: $0) }) { detail in
+            let part = detail.value
+            detailLine(Text(part.category).foregroundStyle(Color.ink).lineLimit(1), amount: money(part.amount))
         }
-        .font(StashTypography.text(12)).foregroundStyle(Color.inkSecondary)
-        .padding(.leading, 42).padding(.trailing, 16).padding(.vertical, 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { Rectangle().fill(Color.well) }
+        ForEach(row.ops.map { Detail(id: "\(row.id)/\($0.id)", value: $0) }) { detail in
+            opView(detail.value, in: row)
+        }
+        if row.monthEntries > 0 {
+            detailLine(Label("из таблицы, без операций · \(row.monthEntries) \(plural(row.monthEntries, "запись", "записи", "записей"))",
+                             systemImage: "clock"))
+        }
+        if row.ops.isEmpty && row.monthEntries == 0 && row.breakdown.isEmpty {
+            detailLine(Text("операций нет"))
+        }
+    }
+
+    /// Строка внутри категории: текст под названием, сумма в колонке «Сумма», пояснение — в двух правых колонках.
+    private func detailLine(_ title: some View, amount: String = "", note: String = "") -> some View {
+        HStack(spacing: Self.columnGap) {
+            title.frame(maxWidth: .infinity, alignment: .leading)
+            Text(amount).font(StashTypography.text(12.5, weight: 600)).foregroundStyle(Color.ink).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: Self.amountWidth, alignment: .trailing)
+            Text(note).lineLimit(1).help(note)
+                .frame(width: Self.shareWidth + Self.columnGap + Self.deltaWidth, alignment: .leading)
+        }
+        .font(StashTypography.text(12.5)).foregroundStyle(Color.inkSecondary)
+        .padding(.vertical, 6)
         .overlay(alignment: .top) { tableRule }
+        .padding(.leading, 16 + Self.chevronWidth + 8).padding(.trailing, 16)
+        .background { Rectangle().fill(Color.ink.opacity(0.025)) }
     }
 
     private func opView(_ op: OperationRow, in row: FlowRow) -> some View {
         let date = (try? Day(op.date)).map { Fmt.day($0) } ?? op.date
         let title = op.merchant ?? op.note ?? op.bankCategory ?? "—"
         let amount = isExpenses ? (op.amount.hasPrefix("-") ? String(op.amount.dropFirst()) : "-" + op.amount) : op.amount
-        return HStack(spacing: 10) {
-            Text(date).foregroundStyle(Color.inkSecondary).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.85)
-                .frame(width: 58, alignment: .leading)
+        return detailLine(
             HStack(spacing: 6) {
-                Text(title).font(StashTypography.text(12.5, weight: 600)).foregroundStyle(Color.ink).lineLimit(1)
+                Text(date).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85).frame(width: 58, alignment: .leading)
+                Text(title).font(StashTypography.text(12.5, weight: 500)).foregroundStyle(Color.ink).lineLimit(1).help(title)
                 if !row.isEvent { ForEach(op.tags, id: \.self) { chip("#\($0)") } }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.isEvent ? "\(op.account) → \(op.category ?? "Без категории")" : op.account)
-                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            Text(Fmt.money(amount, op.currency, cents: hasCents(amount))).monospacedDigit()
-                .font(StashTypography.text(12.5, weight: 700)).foregroundStyle(Color.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: Self.amountWidth, alignment: .trailing)
-        }
-        .font(StashTypography.text(12.5)).padding(.vertical, 7)
+            },
+            amount: Fmt.money(amount, op.currency, cents: hasCents(amount)),
+            note: row.isEvent ? "\(op.account) → \(op.category ?? "Без категории")" : op.account)
     }
 
     private var footnote: some View {
@@ -519,6 +536,27 @@ struct FlowsContent: View {
         return rounded != value
     }
 
+}
+
+/// Нажимаемая строка таблицы во всю ширину с подсветкой под курсором.
+private struct TableRowButtonStyle: ButtonStyle {
+    var fill: Color = .clear
+
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { RowBody(configuration: configuration, fill: fill) }
+
+    private struct RowBody: View {
+        let configuration: ButtonStyleConfiguration
+        let fill: Color
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .background { Rectangle().fill(Color.ink.opacity(configuration.isPressed ? 0.07 : hovering ? 0.035 : 0)) }
+                .background { Rectangle().fill(fill) }
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
 }
 
 struct FlowsScreen: View {

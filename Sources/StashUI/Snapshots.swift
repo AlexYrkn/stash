@@ -129,7 +129,11 @@ public enum Snapshots {
             try png(view, scheme: scheme).write(to: url)
             files.append(url)
         }
-        for (name, view) in [("forecast-compact", AnyView(ForecastContent(data: forecast))),
+        // Расходы за год с раскрытыми событиями в узком окне.
+        let yearExpenses = try load(FlowsData.load(.expenses), ctx(.year))
+        let eventRows = Set(yearExpenses.separate.events.map { "e:\($0.tag)" })
+        for (name, view) in [("expenses-events-compact", AnyView(FlowsContent(data: yearExpenses, open: eventRows))),
+                             ("forecast-compact", AnyView(ForecastContent(data: forecast))),
                              ("events-compact", AnyView(EventsContent(data: events)))] {
             let url = dir.appending(path: "\(name).png")
             try png(view, scheme: .light, size: CGSize(width: 640, height: 1500)).write(to: url)
